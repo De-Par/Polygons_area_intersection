@@ -1,0 +1,39 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt and Ninja
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev ninja-build
+      - name: Configure
+        run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build/ci --parallel 2
+      - name: Test geometry and Qt interface
+        run: ctest --test-dir build/ci --output-on-failure
+
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure standalone core with ASan and UBSan
+        run: cmake -S core -B build/ci-core -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPOLYGONS_ENABLE_SANITIZERS=ON
+      - name: Build
+        run: cmake --build build/ci-core --parallel 2
+      - name: Test
+        run: ctest --test-dir build/ci-core --output-on-failure
+      - name: Install core package
+        run: cmake --install build/ci-core --prefix "${{ runner.temp }}/polygons-core"
