@@ -1,0 +1,42 @@
+#pragma once
+
+#include "ui/main_window.hpp"
+
+#include <QAction>
+#include <QMenu>
+#include <QPushButton>
+#include <QTest>
+#include <QTimer>
+
+#include <functional>
+
+namespace polygons::tests {
+
+inline void chooseCreation(ui::MainWindow& window, const char* actionName,
+                           std::function<void()> onDialog = {}) {
+    auto* button = window.findChild<QPushButton*>("addButton");
+    QVERIFY(button);
+    auto* menu = button->menu();
+    QVERIFY(menu);
+    auto* action = menu->findChild<QAction*>(actionName);
+    QVERIFY(action);
+    bool chosen = false;
+    QTimer::singleShot(0, menu, [&, menu, action, onDialog] {
+        QVERIFY(menu->isVisible());
+        for (auto* item : menu->actions()) {
+            QVERIFY(menu->fontMetrics().horizontalAdvance(item->text()) + 24 <=
+                    menu->actionGeometry(item).width());
+        }
+        // The editor handler must run after the menu choice opens the modal dialog.
+        if (onDialog) {
+            QTimer::singleShot(0, &window, onDialog);
+        }
+        menu->setActiveAction(action);
+        QTest::keyClick(menu, Qt::Key_Return);
+        chosen = true;
+    });
+    button->click();
+    QTRY_VERIFY(chosen);
+}
+
+} // namespace polygons::tests
