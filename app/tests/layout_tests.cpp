@@ -3,7 +3,6 @@
 #include "ui/polygon_canvas.hpp"
 #include "ui/polygon_dialog.hpp"
 #include "ui/polygon_list_model.hpp"
-#include "ui/theme.hpp"
 
 #include <QApplication>
 #include <QLabel>
@@ -19,7 +18,7 @@ using polygons::tests::chooseCreation;
 namespace {
 
 void verifyText(QWidget& root) {
-    // Check actual allocations after Qt has applied styles and laid out widgets.
+    // Check actual allocations after Qt has applied styles and laid out widgets
     for (auto* text : root.findChildren<QLabel*>()) {
         if (!text->isVisible() || text->text().isEmpty()) {
             continue;
@@ -114,12 +113,7 @@ class LayoutTests final : public QObject {
 };
 
 int main(int argc, char* argv[]) {
-    QApplication application(argc, argv);
-    application.setQuitOnLastWindowClosed(false);
-    QApplication::setStyle("Fusion");
-    applyTheme(application);
-    LayoutTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    return polygons::tests::runTests<LayoutTests>(argc, argv);
 }
 
 #include "layout_tests.moc"

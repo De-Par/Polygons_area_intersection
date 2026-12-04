@@ -4,7 +4,6 @@
 #include "ui/polygon_canvas.hpp"
 #include "ui/polygon_dialog.hpp"
 #include "ui/polygon_list_model.hpp"
-#include "ui/theme.hpp"
 
 #include <QAbstractItemModelTester>
 #include <QApplication>
@@ -13,6 +12,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QMessageBox>
+#include <QPersistentModelIndex>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTableWidget>
@@ -43,7 +43,7 @@ QRect outlineBounds(const QImage& image, const QColor& color) {
     for (int y = 0; y < image.height(); ++y) {
         for (int x = 0; x < image.width(); ++x) {
             const QColor pixel = image.pixelColor(x, y);
-            // Small color differences account for antialiasing at contour edges.
+            // Small color differences account for antialiasing at contour edges
             if (std::abs(pixel.red() - color.red()) <= 8 &&
                 std::abs(pixel.green() - color.green()) <= 8 &&
                 std::abs(pixel.blue() - color.blue()) <= 8) {
@@ -56,7 +56,7 @@ QRect outlineBounds(const QImage& image, const QColor& color) {
 }
 
 template <typename Action> bool throwsOutOfRange(Action action) {
-    // Keep exception checks compatible with the minimum supported Qt Test version.
+    // Keep exception checks compatible with the minimum supported Qt Test version
     try {
         action();
     } catch (const std::out_of_range&) {
@@ -127,6 +127,74 @@ class UiTests final : public QObject {
         QCOMPARE(removed[0][2].toInt(), 0);
         QCOMPARE(changed.count(), 2);
         QCOMPARE(qvariant_cast<QList<int>>(changed[1][2]), QList<int>{Qt::DecorationRole});
+    }
+
+    void modelBatchNotificationsExposeConsistentStorage() {
+        PolygonListModel model;
+        QAbstractItemModelTester tester(&model,
+                                        QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QList<int> counts;
+        connect(&model, &QAbstractItemModel::rowsAboutToBeInserted, &model,
+                [&] { counts.append(model.rowCount()); });
+        connect(&model, &QAbstractItemModel::rowsInserted, &model,
+                [&] { counts.append(model.rowCount()); });
+        connect(&model, &QAbstractItemModel::rowsAboutToBeRemoved, &model,
+                [&] { counts.append(model.rowCount()); });
+        connect(&model, &QAbstractItemModel::rowsRemoved, &model,
+                [&] { counts.append(model.rowCount()); });
+        const Polygon triangle({{0, 0}, {2, 0}, {0, 2}}, "first");
+        model.addPolygons(
+            {triangle, Polygon(triangle.points(), "second"), Polygon(triangle.points(), "third")});
+        QCOMPARE(model.polygonAt(0).name(), std::string("first"));
+        QCOMPARE(model.polygonAt(2).name(), std::string("third"));
+        model.addPolygons({});
+        QVERIFY(model.removeRows(0, 2));
+        QCOMPARE(model.polygonAt(0).name(), std::string("third"));
+        QCOMPARE(counts, QList<int>({0, 3, 3, 1}));
+    }
+
+    void persistentIndexesFollowRowsAndSurviveReplacement() {
+        PolygonListModel model;
+        const Polygon triangle({{0, 0}, {2, 0}, {0, 2}}, "original");
+        model.addPolygons({triangle, triangle, triangle});
+        QPersistentModelIndex retained(model.index(2));
+        QPersistentModelIndex removed(model.index(0));
+        QVERIFY(model.removeRow(0));
+        QVERIFY(!removed.isValid());
+        QCOMPARE(retained.row(), 1);
+        model.replacePolygon(1, Polygon(triangle.points(), "renamed"));
+        QVERIFY(retained.isValid());
+        QVERIFY(retained.data().toString().startsWith("renamed\n"));
+        model.addPolygon(triangle);
+        QCOMPARE(retained.row(), 1);
+        QVERIFY(model.removeRows(0, model.rowCount()));
+        QVERIFY(!retained.isValid());
+    }
+
+    void modelTooltipEscapesNamesAndReportsHullArea() {
+        PolygonListModel model;
+        model.addPolygon(
+            Polygon({{0, 0}, {3, 0}, {3, 1}, {1, 1}, {1, 3}, {0, 3}}, "<b>Shape & \"name\"</b>"));
+        const QModelIndex index = model.index(0);
+        QCOMPARE(index.data().toString(), QString("<b>Shape & \"name\"</b>\n6 points"));
+        QCOMPARE(index.data(Qt::ToolTipRole).toString(),
+                 QString("<p>&lt;b&gt;Shape &amp; &quot;name&quot;&lt;/b&gt;</p>"
+                         "<p>Convex hull area: 7</p>"));
+    }
+
+    void dialogRejectsMissingCellAndSelectsInvalidCoordinate() {
+        PolygonDialog dialog;
+        setPoints(dialog, {{0, 0}, {2, 0}, {0, 2}});
+        auto* table = dialog.findChild<QTableWidget*>("pointTable");
+        delete table->takeItem(1, 1);
+        dialog.accept();
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
+        QCOMPARE(table->currentRow(), 1);
+        QCOMPARE(table->currentColumn(), 1);
+        QVERIFY(dialog.findChild<QLabel*>("errorLabel")->text().startsWith("Row 2:"));
+        table->setItem(1, 1, new QTableWidgetItem("0"));
+        dialog.accept();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
     }
 
     void dialogAcceptsAndPreservesSourcePoints() {
@@ -213,7 +281,7 @@ class UiTests final : public QObject {
         QVERIFY(editor);
         editor->setFocus();
         editor->setText("4");
-        // Close one editor and open another before deferred deletion runs.
+        // Close one editor and open another before deferred deletion runs
         table->itemDelegate()->commitData(editor);
         table->itemDelegate()->closeEditor(editor, QAbstractItemDelegate::NoHint);
         QCOMPARE(table->item(1, 0)->text(), QString("4"));
@@ -344,7 +412,7 @@ class UiTests final : public QObject {
         QCOMPARE(window.findChild<QLabel*>("areaValue")->text().toDouble(), 2.0);
         QVERIFY(!window.findChild<PolygonCanvas*>()->isDrawing());
 
-        // Table input remains editable through the same mouse interaction path.
+        // Table input remains editable through the same mouse interaction path
         auto* canvas = window.findChild<PolygonCanvas*>();
         const QPointF target = canvas->toCanvas({3.5, 1}).toPoint();
         QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier,
@@ -435,7 +503,7 @@ class UiTests final : public QObject {
             canvas.resize(size);
             const QRect outline = outlineBounds(canvas.grab().toImage(), color);
             QVERIFY(!outline.isNull());
-            // A square must stay square in both landscape and portrait viewports.
+            // A square must stay square in both landscape and portrait viewports
             QVERIFY(std::abs(outline.width() - outline.height()) <= 2);
         }
         canvas.setScene({}, {});
@@ -444,13 +512,7 @@ class UiTests final : public QObject {
 };
 
 int main(int argc, char* argv[]) {
-    QApplication application(argc, argv);
-    // Closing a test window must not stop subsequent modal interaction tests.
-    application.setQuitOnLastWindowClosed(false);
-    QApplication::setStyle("Fusion");
-    applyTheme(application);
-    UiTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    return polygons::tests::runTests<UiTests>(argc, argv);
 }
 
 #include "ui_tests.moc"

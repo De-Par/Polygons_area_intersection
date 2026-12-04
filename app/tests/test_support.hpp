@@ -1,8 +1,10 @@
 #pragma once
 
 #include "ui/main_window.hpp"
+#include "ui/theme.hpp"
 
 #include <QAction>
+#include <QApplication>
 #include <QMenu>
 #include <QPushButton>
 #include <QTest>
@@ -11,6 +13,17 @@
 #include <functional>
 
 namespace polygons::tests {
+
+template <typename Test> int runTests(int argc, char* argv[]) {
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    QApplication application(argc, argv);
+    // Keep modal tests running after a window closes
+    application.setQuitOnLastWindowClosed(false);
+    QApplication::setStyle("Fusion");
+    ui::applyTheme(application);
+    Test tests;
+    return QTest::qExec(&tests, argc, argv);
+}
 
 inline void chooseCreation(ui::MainWindow& window, const char* actionName,
                            std::function<void()> onDialog = {}) {
@@ -27,7 +40,7 @@ inline void chooseCreation(ui::MainWindow& window, const char* actionName,
             QVERIFY(menu->fontMetrics().horizontalAdvance(item->text()) + 24 <=
                     menu->actionGeometry(item).width());
         }
-        // The editor handler must run after the menu choice opens the modal dialog.
+        // The editor handler must run after the menu choice opens the modal dialog
         if (onDialog) {
             QTimer::singleShot(0, &window, onDialog);
         }

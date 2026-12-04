@@ -1,8 +1,8 @@
 #include "io/polygon_document.hpp"
 #include "polygons/geometry.hpp"
+#include "test_support.hpp"
 #include "ui/main_window.hpp"
 #include "ui/polygon_list_model.hpp"
-#include "ui/theme.hpp"
 
 #include <QAbstractItemModelTester>
 #include <QApplication>
@@ -82,6 +82,16 @@ class DocumentTests final : public QObject {
         QTest::newRow("wrong-format")
             << QByteArray(R"({"format":"geojson","version":1,"polygons":[]})")
             << QString("$.format");
+        QTest::newRow("format-type")
+            << QByteArray(R"({"format":1,"version":1,"polygons":[]})") << QString("$.format");
+        QTest::newRow("missing-version")
+            << QByteArray(R"({"format":"polygons","polygons":[]})") << QString("$.version");
+        QTest::newRow("string-version")
+            << QByteArray(R"({"format":"polygons","version":"1","polygons":[]})")
+            << QString("$.version");
+        QTest::newRow("null-version")
+            << QByteArray(R"({"format":"polygons","version":null,"polygons":[]})")
+            << QString("$.version");
         QTest::newRow("version") << QByteArray(R"({"format":"polygons","version":2,"polygons":[]})")
                                  << QString("$.version");
         QTest::newRow("fractional-version")
@@ -97,11 +107,19 @@ class DocumentTests final : public QObject {
         QTest::newRow("not-array")
             << QByteArray(R"({"format":"polygons","version":1,"polygons":null})")
             << QString("$.polygons");
+        QTest::newRow("missing-polygons")
+            << QByteArray(R"({"format":"polygons","version":1})") << QString("$.polygons");
         QTest::newRow("not-object") << document("null") << QString("$.polygons[0]");
         QTest::newRow("entry-typo")
             << document(R"({"vertices":[]})") << QString("$.polygons[0].vertices");
         QTest::newRow("missing-points")
             << document(R"({"name":"test"})") << QString("$.polygons[0].points");
+        QTest::newRow("points-type")
+            << document(R"({"points":{}})") << QString("$.polygons[0].points");
+        QTest::newRow("empty-points")
+            << document(R"({"points":[]})") << QString("$.polygons[0].points");
+        QTest::newRow("two-points")
+            << document(R"({"points":[[0,0],[4,0]]})") << QString("$.polygons[0].points");
         QTest::newRow("point-object")
             << document(R"({"points":[{"x":0,"y":0}]})") << QString("$.polygons[0].points[0]");
         QTest::newRow("short-pair")
@@ -112,6 +130,10 @@ class DocumentTests final : public QObject {
                                        << QString("$.polygons[0].points[0][0]");
         QTest::newRow("number-bool") << document(R"({"points":[[0,false],[4,0],[0,4]]})")
                                      << QString("$.polygons[0].points[0][1]");
+        QTest::newRow("number-null") << document(R"({"points":[[null,0],[4,0],[0,4]]})")
+                                     << QString("$.polygons[0].points[0][0]");
+        QTest::newRow("number-object") << document(R"({"points":[[0,{}],[4,0],[0,4]]})")
+                                       << QString("$.polygons[0].points[0][1]");
         QTest::newRow("range") << document(R"({"points":[[1000000001,0],[4,0],[0,4]]})")
                                << QString("$.polygons[0].points[0][0]");
         QTest::newRow("negative-range") << document(R"({"points":[[0,-1000000001],[4,0],[0,4]]})")
@@ -126,6 +148,13 @@ class DocumentTests final : public QObject {
                                     << QString("$.polygons[0].name");
         QTest::newRow("name-control") << document(R"({"name":"a\nb","points":[[0,0],[4,0],[0,4]]})")
                                       << QString("$.polygons[0].name");
+        for (const int code : {0, 9, 13, 31, 127, 0x2028, 0x2029}) {
+            QJsonObject entry = QJsonDocument::fromJson(triangle).object();
+            entry["name"] = QString("a") + QChar(static_cast<ushort>(code)) + "b";
+            QTest::newRow(qPrintable(QString("name-control-%1").arg(code)))
+                << document(QJsonDocument(entry).toJson(QJsonDocument::Compact))
+                << QString("$.polygons[0].name");
+        }
         QTest::newRow("late-error") << document(triangle + R"(,{"points":[[0,0],[0,0],[0,0]]})")
                                     << QString("$.polygons[1].points");
     }
@@ -174,6 +203,38 @@ class DocumentTests final : public QObject {
         const std::vector<Point> points{{16, 0}, {0, 0}, {8, 16}};
         QVERIFY(polygons[0].points() == points);
         QVERIFY(std::abs(intersectPolygons(polygons).area() - 128.0 / 3.0) < 1e-8);
+    }
+
+    void acceptsTrimmedNameLimitAndNumbersPolygonsInOrder() {
+        QJsonObject entry = QJsonDocument::fromJson(triangle).object();
+        const QString name(80, QChar(0x0416));
+        entry["name"] = "  " + name + "  ";
+        const auto polygons = parsePolygonDocument(document(
+            triangle + ',' + QJsonDocument(entry).toJson(QJsonDocument::Compact) + ',' + triangle));
+        QCOMPARE(polygons.size(), std::size_t(3));
+        QCOMPARE(polygons[0].name(), std::string("Polygon 1"));
+        QCOMPARE(QString::fromStdString(polygons[1].name()), name);
+        QCOMPARE(polygons[2].name(), std::string("Polygon 3"));
+    }
+
+    void fileAndParserEnforceTheSameByteLimit() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString filename = directory.filePath("boundary.json");
+        QByteArray json = document(triangle);
+        json.append(QByteArray(kMaxDocumentBytes - json.size(), ' '));
+        QVERIFY(save(filename, json));
+        QCOMPARE(readPolygonDocument(filename).size(), std::size_t(1));
+        QCOMPARE(parsePolygonDocument(json).size(), std::size_t(1));
+        json.append(' ');
+        QVERIFY(save(filename, json));
+        QVERIFY(rejection(json).contains("4 MiB"));
+        try {
+            (void)readPolygonDocument(filename);
+            QFAIL("An oversized file must be rejected before parsing");
+        } catch (const DocumentError& error) {
+            QVERIFY(QString::fromUtf8(error.what()).contains("4 MiB"));
+        }
     }
 
     void appendsValidatedFileAsOneModelChange() {
@@ -273,13 +334,7 @@ class DocumentTests final : public QObject {
 };
 
 int main(int argc, char* argv[]) {
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication application(argc, argv);
-    application.setQuitOnLastWindowClosed(false);
-    QApplication::setStyle("Fusion");
-    applyTheme(application);
-    DocumentTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    return polygons::tests::runTests<DocumentTests>(argc, argv);
 }
 
 #include "document_tests.moc"

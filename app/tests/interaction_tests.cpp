@@ -4,9 +4,9 @@
 #include "ui/polygon_canvas.hpp"
 #include "ui/polygon_dialog.hpp"
 #include "ui/polygon_list_model.hpp"
-#include "ui/theme.hpp"
 
 #include <QApplication>
+#include <QFocusEvent>
 #include <QLabel>
 #include <QListView>
 #include <QMouseEvent>
@@ -22,8 +22,7 @@ using polygons::tests::chooseCreation;
 
 namespace {
 
-// Preserve fractional screen coordinates and button state, as real Qt mouse
-// events do. Integer-only helpers would round the expected world coordinates.
+// Preserve fractional positions and button state to match real mouse events
 void mouse(PolygonCanvas& canvas, QEvent::Type type, const QPointF& position,
            Qt::MouseButton button, Qt::MouseButtons buttons) {
     const QPointF global = QPointF(canvas.mapToGlobal(QPoint())) + position;
@@ -70,6 +69,59 @@ class InteractionTests final : public QObject {
     Q_OBJECT
 
   private slots:
+    void canvasCoordinatesRoundTrip_data() {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<double>("offset");
+        QTest::newRow("landscape") << QSize(800, 360) << 0.0;
+        QTest::newRow("portrait") << QSize(360, 800) << 0.0;
+        QTest::newRow("large-positive") << QSize(640, 480) << 1e9;
+        QTest::newRow("large-negative") << QSize(640, 480) << -1e9;
+    }
+
+    void canvasCoordinatesRoundTrip() {
+        QFETCH(QSize, size);
+        QFETCH(double, offset);
+        PolygonCanvas canvas;
+        canvas.resize(size);
+        const Polygon shape({{offset - 4, offset - 2},
+                             {offset + 4, offset - 2},
+                             {offset + 4, offset + 2},
+                             {offset - 4, offset + 2}});
+        canvas.setScene({{shape, polygonColor(0)}}, {});
+        for (const Point& point : shape.points()) {
+            const QPointF screen = canvas.toCanvas(point);
+            QVERIFY(canvas.rect().contains(screen.toPoint()));
+            const Point restored = canvas.fromCanvas(screen);
+            QVERIFY(std::abs(restored.x - point.x) <= 1e-6);
+            QVERIFY(std::abs(restored.y - point.y) <= 1e-6);
+        }
+        const QPointF center = canvas.toCanvas({offset, offset});
+        const QPointF x = canvas.toCanvas({offset + 1, offset});
+        const QPointF y = canvas.toCanvas({offset, offset + 1});
+        QVERIFY(std::abs((x.x() - center.x()) - (center.y() - y.y())) < 1e-8);
+    }
+
+    void focusLossRestoresDragAndReleaseKeepsOriginal() {
+        MainWindow window;
+        model(window)->addPolygon(square);
+        show(window);
+        auto* canvas = window.findChild<PolygonCanvas*>();
+        const QPointF start = canvas->toCanvas({0, 0});
+        const QPointF target = canvas->toCanvas({-1, -1});
+        press(*canvas, start);
+        move(*canvas, target);
+        QVERIFY(canvas->isDragging());
+        QVERIFY(model(window)->polygonAt(0).points() != square.points());
+        QFocusEvent event(QEvent::FocusOut, Qt::OtherFocusReason);
+        QApplication::sendEvent(canvas, &event);
+        QVERIFY(!canvas->isDragging());
+        QVERIFY(model(window)->polygonAt(0).points() == square.points());
+        QCOMPARE(canvas->toCanvas({0, 0}), start);
+        release(*canvas, target);
+        QVERIFY(model(window)->polygonAt(0).points() == square.points());
+        QCOMPARE(window.findChild<QLabel*>("areaValue")->text().toDouble(), 16.0);
+    }
+
     void createsPolygonOnCanvasAndPreservesClickOrder() {
         MainWindow window;
         show(window);
@@ -90,7 +142,7 @@ class InteractionTests final : public QObject {
             click(*canvas, point);
         }
         QCOMPARE(canvas->draftPointCount(), 4);
-        QCOMPARE(model(window)->rowCount(), 0); // Drafts do not change stored data.
+        QCOMPARE(model(window)->rowCount(), 0); // Drafts do not change stored data
         QVERIFY(finish->isEnabled());
         const QString screenshot = qEnvironmentVariable("POLYGONS_SCREENSHOT_PATH");
         if (!screenshot.isEmpty()) {
@@ -205,12 +257,12 @@ class InteractionTests final : public QObject {
         show(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         const QPointF origin = canvas->toCanvas({0, 0});
-        const QPointF offset(2, -1); // Grab near the handle, not exactly at its center.
+        const QPointF offset(2, -1); // Grab near the handle, not exactly at its center
         const QPointF target = canvas->toCanvas({-1, -1}) + offset;
         press(*canvas, origin + offset);
         QVERIFY(canvas->isDragging());
         move(*canvas, target);
-        QCOMPARE(canvas->toCanvas({0, 0}), origin); // Model refresh keeps the viewport fixed.
+        QCOMPARE(canvas->toCanvas({0, 0}), origin); // Model refresh keeps the viewport fixed
         const auto edited = model(window)->polygonAt(0).points();
         for (std::size_t i = 0; i < edited.size(); ++i) {
             QVERIFY(near(edited[i], i == 1 || i == 4 ? Point{-1, -1} : original.points()[i]));
@@ -368,12 +420,7 @@ class InteractionTests final : public QObject {
 };
 
 int main(int argc, char* argv[]) {
-    QApplication application(argc, argv);
-    application.setQuitOnLastWindowClosed(false);
-    QApplication::setStyle("Fusion");
-    applyTheme(application);
-    InteractionTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    return polygons::tests::runTests<InteractionTests>(argc, argv);
 }
 
 #include "interaction_tests.moc"

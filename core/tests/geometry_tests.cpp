@@ -208,7 +208,7 @@ int main() {
                                                Polygon({{0, 0}, {6, 0}, {0, 6}})};
              std::vector<std::size_t> order{0, 1, 2};
              do {
-                 // A 3×3 rectangle loses a right triangle with legs of length one.
+                 // A 3×3 rectangle loses a right triangle with legs of length one
                  near(intersectPolygons({shapes[order[0]], shapes[order[1]], shapes[order[2]]})
                           .area(),
                       8.5);
@@ -264,6 +264,104 @@ int main() {
                  (void)intersectPolygons({rectangle(0, 0, 1, 1), rectangle(2, 2, 3, 3),
                                           Polygon({{0, 0}, {1, 0}, {0, -infinity}})});
              });
+         }},
+        {"area is invariant under the starting vertex",
+         [] {
+             std::vector<Point> points{{0, 0}, {5, 0}, {5, 2}, {2, 2}, {2, 4}, {0, 4}};
+             for (std::size_t i = 0; i < points.size(); ++i) {
+                 near(Polygon(points).area(), 14);
+                 std::rotate(points.begin(), points.begin() + 1, points.end());
+             }
+         }},
+        {"hull is idempotent and removes arbitrarily many duplicates",
+         [] {
+             std::vector<Point> cloud(1000, {1, 1});
+             cloud.insert(cloud.end(), {{0, 0}, {3, 0}, {0, 3}, {1, 0}, {0, 2}});
+             const auto hull = convexHull(cloud);
+             require(hull == std::vector<Point>{{0, 0}, {3, 0}, {0, 3}}, "Triangle hull");
+             require(convexHull(hull) == hull, "Rebuilding a hull must not change its vertices");
+         }},
+        {"hull tolerance scales with edge length",
+         [] {
+             for (double width : {1e-3, 1.0, 1e6}) {
+                 require(convexHull({{0, 0}, {width, 0}, {width / 2, 0.5e-9}}).size() == 2,
+                         "Points within the boundary tolerance collapse to a line");
+                 require(convexHull({{0, 0}, {width, 0}, {width / 2, 4e-9}}).size() == 3,
+                         "Points outside the boundary tolerance form a triangle");
+             }
+         }},
+        {"all nonfinite coordinates are rejected in every operand position",
+         [] {
+             for (double value : {std::numeric_limits<double>::infinity(),
+                                  -std::numeric_limits<double>::infinity(),
+                                  std::numeric_limits<double>::quiet_NaN()}) {
+                 for (const Point point : {Point{value, 0}, Point{0, value}}) {
+                     invalidInput([&] { (void)convexHull({{0, 0}, {1, 0}, point}); });
+                     for (std::size_t position = 0; position < 3; ++position) {
+                         std::vector<Polygon> shapes(3, rectangle(0, 0, 2, 2));
+                         shapes[position] = Polygon({{0, 0}, {1, 0}, point});
+                         invalidInput([&] { (void)intersectPolygons(shapes); });
+                     }
+                 }
+             }
+         }},
+        {"adding a containing or repeated operand preserves the intersection",
+         [] {
+             const Polygon a = rectangle(0, 0, 4, 4);
+             const Polygon b = rectangle(2, 1, 6, 3);
+             const auto expected = intersectPolygons({a, b}).points();
+             require(intersectPolygons({a, b, a, b}).points() == expected,
+                     "Repeated operands preserve the result");
+             require(intersectPolygons({a, b, rectangle(-10, -10, 10, 10)}).points() == expected,
+                     "A containing operand preserves the result");
+         }},
+        {"multiway rectangle intersections match analytical bounds",
+         [] {
+             std::mt19937 generator(71);
+             std::uniform_real_distribution<double> coordinate(-5, 5);
+             for (int trial = 0; trial < 200; ++trial) {
+                 std::vector<Polygon> shapes;
+                 double left = -std::numeric_limits<double>::infinity(), bottom = left;
+                 double right = -left, top = right;
+                 for (int i = 0; i < 5; ++i) {
+                     const double x = coordinate(generator), y = coordinate(generator);
+                     shapes.push_back(rectangle(x, y, x + 7, y + 7));
+                     left = std::max(left, x);
+                     bottom = std::max(bottom, y);
+                     right = std::min(right, x + 7);
+                     top = std::min(top, y + 7);
+                     near(intersectPolygons(shapes).area(),
+                          std::max(0.0, right - left) * std::max(0.0, top - bottom));
+                 }
+             }
+         }},
+        {"intersection vertices lie inside every operand",
+         [] {
+             std::mt19937 generator(19);
+             std::uniform_real_distribution<double> coordinate(-10, 10);
+             for (int trial = 0; trial < 100; ++trial) {
+                 std::vector<Polygon> shapes;
+                 for (int i = 0; i < 3; ++i) {
+                     std::vector<Point> cloud;
+                     for (int p = 0; p < 16; ++p) {
+                         cloud.push_back({coordinate(generator), coordinate(generator)});
+                     }
+                     shapes.emplace_back(convexHull(cloud));
+                 }
+                 const Polygon result = intersectPolygons(shapes);
+                 require(!result.empty(), "Seeded polygons have a shared interior");
+                 for (const Polygon& shape : shapes) {
+                     const auto& hull = shape.points();
+                     for (std::size_t i = 0; i < hull.size(); ++i) {
+                         const Point a = hull[i], b = hull[(i + 1) % hull.size()];
+                         for (const Point& point : result.points()) {
+                             const double cross =
+                                 (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+                             require(cross >= -1e-8, "Vertex must be inside every hull edge");
+                         }
+                     }
+                 }
+             }
          }},
         {"1000 random rectangle intersections against analytical area",
          [] {

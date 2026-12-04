@@ -1,8 +1,8 @@
+#include "test_support.hpp"
 #include "ui/main_window.hpp"
 #include "ui/polygon_canvas.hpp"
 #include "ui/polygon_dialog.hpp"
 #include "ui/polygon_list_model.hpp"
-#include "ui/theme.hpp"
 
 #include <QApplication>
 #include <QLabel>
@@ -142,12 +142,7 @@ class WorkflowTests final : public QObject {
 };
 
 int main(int argc, char* argv[]) {
-    QApplication application(argc, argv);
-    application.setQuitOnLastWindowClosed(false);
-    QApplication::setStyle("Fusion");
-    applyTheme(application);
-    WorkflowTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    return polygons::tests::runTests<WorkflowTests>(argc, argv);
 }
 
 #include "workflow_tests.moc"
