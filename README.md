@@ -1,12 +1,27 @@
-# [![Typing SVG](https://readme-typing-svg.herokuapp.com?font=Fira+Code&pause=1000&random=false&width=650&lines=Polygons+area+intersection)](https://git.io/typing-svg)
+<div align="center">
 
-A C++17 geometry library and Qt 6 desktop app for computing the shared area of convex polygon hulls.
+# Polygons
 
-![Application](docs/images/application.png)
+**Draw polygons. Watch the overlap.**
 
-## Build and run
+A Qt desktop app and standalone C++ library for convex hull intersections.
 
-Requires CMake 3.21+, Ninja, a C++17 compiler and Qt 6.2+ Widgets. Tests also use Qt Test.
+[![Build and test](https://github.com/De-Par/Polygons_area_intersection/actions/workflows/ci.yml/badge.svg)](https://github.com/De-Par/Polygons_area_intersection/actions/workflows/ci.yml)
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-5366d8?logo=cplusplus&logoColor=white)](core/)
+[![Qt 6.2+](https://img.shields.io/badge/Qt-6.2%2B-087b61?logo=qt&logoColor=white)](app/)
+[![CMake 3.21+](https://img.shields.io/badge/CMake-3.21%2B-56657e?logo=cmake&logoColor=white)](CMakePresets.json)
+
+[Quick start](#quick-start) · [Controls](#controls) · [JSON input](#json-input) · [Library](#library)
+
+![Polygons application](docs/images/application.png)
+
+Draw on the canvas, drag vertices and see the shared area update live.
+
+</div>
+
+## Quick start
+
+Requires **CMake 3.21+**, **Ninja**, a **C++17 compiler** and **Qt 6.2+ Widgets / Test**.
 
 ```sh
 cmake --preset debug
@@ -14,35 +29,37 @@ cmake --build --preset debug
 ctest --preset debug
 ```
 
-If Qt is not found, add `-DCMAKE_PREFIX_PATH=/path/to/your/Qt/kit` when configuring.
+Qt not found? Configure with `cmake --preset debug -DCMAKE_PREFIX_PATH=/path/to/Qt/kit`.
 
-| Platform | Run |
+| Platform | Launch |
 | --- | --- |
 | macOS | `open build/debug/Polygons.app` |
 | Linux | `./build/debug/Polygons` |
 | Windows | `.\build\debug\Polygons.exe` |
 
-Other presets: `release` builds without tests; `core` builds without Qt;
-`sanitizers` checks the core with ASan/UBSan on GCC or Clang. Use the same configure/build commands.
+Use `release` for an optimized app without tests, `core` for the library without Qt,
+or `sanitizers` for core tests with ASan/UBSan on GCC or Clang.
+Replace `debug` in the commands above; `release` has no test preset.
 
-## Usage
+## Controls
 
-- **Add polygon** offers **Draw on canvas** or **Enter coordinates…**.
-  When drawing, click at least three noncollinear points, then **Finish**, Enter,
-  double-click or click the first point. Backspace undoes a point.
-- Drag a vertex to reshape a polygon, or drag its interior to move the whole shape.
-  The area updates live. Escape cancels drawing or restores an active drag; **Fit view** recenters shapes.
-- Click a polygon to focus it; click it again to show all shapes. Ctrl/⌘ or Shift selects a group.
-- **Coordinates…** edits a selected polygon's name and exact points; **Remove** deletes selected polygons.
-  Decimal points and scientific notation are supported; coordinates must be within `[-1e9, 1e9]`.
-- **Import JSON…** (Ctrl+O / ⌘O) adds polygons from a file. Choose [sample.json](sample.json)
-  in the project root to load four triangles with shared area `128/3`.
+| Action | How |
+| --- | --- |
+| Create | **Add polygon** → **Draw on canvas** or **Enter coordinates…** |
+| Finish drawing | **Finish**, Enter, double-click or click the first point after adding three noncollinear points |
+| Undo a point | Backspace or right-click |
+| Reshape / move | Drag a vertex / drag inside a shape; area updates live |
+| Cancel | Escape cancels drawing or restores an active drag |
+| Focus | Click a list entry; click again to show all; Ctrl/⌘ or Shift selects a group |
+| Edit / delete | **Coordinates…** / **Remove** for selected entries |
+| Recenter | **Fit view** |
+| Import | **Import JSON…** or Ctrl+O / ⌘O; appends shapes and shows the full scene |
 
-The interface is in English. Data is stored for the current session only.
+The interface is in English. Data lasts for the current session.
 
-## File format
+> **Try the demo:** import [sample.json](sample.json) to see four triangles share an area of **128/3**.
 
-Save a UTF-8 `.json` file using this version 1 format:
+## JSON input
 
 ```json
 {
@@ -54,27 +71,29 @@ Save a UTF-8 `.json` file using this version 1 format:
 }
 ```
 
-Each `points` entry is a numeric `[x, y]` pair within `[-1e9, 1e9]`. Each polygon needs
-three distinct, noncollinear points. Source order and interior points are preserved.
-`name` is optional; supplied names must contain 1–80 characters without control characters.
-Unknown fields and unsupported versions are rejected. Limits: 4 MiB, 256 polygons and
-10,000 points per file. Import appends all polygons and shows the complete scene;
-an invalid file leaves the session unchanged and reports the field that failed.
-CLI: `Polygons shapes.json`. On macOS the binary is
-`build/debug/Polygons.app/Contents/MacOS/Polygons`.
+- UTF-8; at most **4 MiB**, **256 polygons** and **10,000 points** in total
+- Each polygon needs three distinct, noncollinear points; source order and interior points are kept
+- Coordinates are numeric `[x, y]` pairs within **[−1e9, 1e9]**; decimal points and scientific notation are supported
+- `name` is optional; supplied names are trimmed and must have **1–80 characters** without control characters
+- Unknown fields and unsupported versions are rejected; a failed import keeps the session unchanged and identifies the invalid field
 
-## Structure
+Pass a file at startup with `Polygons shapes.json`. On macOS, use
+`build/debug/Polygons.app/Contents/MacOS/Polygons shapes.json`.
 
-```text
-core/  C++ library: public headers, geometry, tests and CMake package
-app/   Qt frontend: JSON input, model/view, interactive canvas, coordinate editor and tests
-```
+## Library
 
-`app` consumes `Polygons::Core`; the core has no Qt dependency.
-Test targets live in each module's `tests/CMakeLists.txt`. Compiler options,
-installation and deployment are configured in the module's `cmake/` directory.
+[`core/`](core/) provides `Polygons::Core` with no Qt dependency.
+[`app/`](app/) contains JSON input, the Qt model/view, canvas and coordinate editor.
+Each module keeps tests in `tests/` and build helpers in `cmake/`.
 
-Build and install the library independently:
+Andrew’s monotone chain builds hulls; Sutherland–Hodgman clips their intersection.
+Inputs are treated as convex hulls: concave boundaries and holes are not preserved.
+Point or edge contact has zero area. Floating-point calculations use a **1e-9** boundary
+tolerance; very thin regions may disappear, so normalize extreme coordinate scales.
+See [geometry.hpp](core/include/polygons/geometry.hpp) and [polygon.hpp](core/include/polygons/polygon.hpp) for API contracts.
+
+<details>
+<summary>Standalone build and installation</summary>
 
 ```sh
 cmake -S core -B build/core-standalone -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -83,28 +102,25 @@ ctest --test-dir build/core-standalone --output-on-failure
 cmake --install build/core-standalone --prefix /your/install/path
 ```
 
-Consumers set `CMAKE_PREFIX_PATH` to that prefix and link the exported target:
+Consumers set `CMAKE_PREFIX_PATH` to the installation prefix and link the exported target:
 
 ```cmake
 find_package(PolygonsCore 1.0 CONFIG REQUIRED)
 target_link_libraries(my_target PRIVATE Polygons::Core)
 ```
 
-The frontend can also build independently: configure with `cmake -S app -B build/app-standalone`
-and pass the core installation prefix, then build that directory.
-`cmake --install build/release --prefix /your/install/path` installs both modules;
-Qt runtime libraries must be deployed separately.
+Build the frontend against the installed core:
 
-## Geometry and tests
+```sh
+cmake -S app -B build/app-standalone -DCMAKE_PREFIX_PATH=/your/install/path
+cmake --build build/app-standalone
+```
 
-Hull construction uses Andrew's monotone chain; intersection uses Sutherland–Hodgman clipping.
-Inputs define convex hulls. Point/edge contact has zero area; concave boundaries and holes are not preserved.
-Calculations use floating-point arithmetic and a `1e-9` boundary tolerance.
-Very thin regions may disappear; normalize extreme coordinate scales. API contracts are documented in
-[geometry.hpp](core/include/polygons/geometry.hpp) and [polygon.hpp](core/include/polygons/polygon.hpp).
+Install both modules with `cmake --install build/release --prefix /your/install/path`;
+deploy Qt runtime libraries separately.
 
-Tests cover analytical and randomized geometry, JSON validation and atomic imports, model signals,
-mouse editing, cancellation, rendering and text layout at different window/font sizes. Qt tests run offscreen.
+</details>
+
+Tests cover analytical and randomized geometry, JSON limits and atomic imports,
+model signals, mouse editing, cancellation, rendering and layout. Qt tests run offscreen.
 CI checks Linux Debug/Release and core sanitizers.
-
-[MIT license](LICENSE). Original project by Daniil Parshin.
