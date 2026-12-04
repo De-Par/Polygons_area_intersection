@@ -11,7 +11,7 @@
 namespace polygons::ui {
 
 inline QColor polygonColor(std::size_t index) {
-    // The same row-based palette is used by list markers and plotted outlines.
+    // Share row colors between list markers and canvas outlines
     static const std::array<QColor, 6> colors{QColor("#5366d8"), QColor("#d98532"),
                                               QColor("#8f5bb4"), QColor("#2995ae"),
                                               QColor("#c25878"), QColor("#728e35")};

@@ -11,7 +11,7 @@
 namespace polygons::ui {
 namespace {
 
-constexpr int kLeft = 32; // Color marker and its gap.
+constexpr int kLeft = 32; // Color marker and its gap
 constexpr int kPadding = 8;
 
 qreal layoutText(QTextLayout& layout, int width) {
@@ -34,10 +34,8 @@ qreal layoutText(QTextLayout& layout, int width) {
 }
 
 QString layoutSource(const QStyleOptionViewItem& option) {
-    // QTextLayout uses line separators rather than literal newline characters.
-    QString text = option.text;
-    text.replace('\n', QChar::LineSeparator);
-    return text;
+    // QTextLayout requires line separators
+    return QString(option.text).replace('\n', QChar::LineSeparator);
 }
 
 } // namespace
@@ -72,7 +70,7 @@ void PolygonItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
     const bool selected = styled.state.testFlag(QStyle::State_Selected);
     painter->setPen(QColor(selected ? "#253171" : "#26354d"));
     text.draw(painter, origin);
-    // Keep geometry colors recognizable while editing temporarily disables the list.
+    // Keep marker colors visible when drawing disables the list
     icon.paint(painter,
                QRect(styled.rect.left() + kPadding,
                      styled.rect.top() + kPadding + (styled.fontMetrics.height() - 16) / 2, 16, 16),

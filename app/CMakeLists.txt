@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(PolygonsApp VERSION 1.0.0 DESCRIPTION "Qt desktop frontend for PolygonsCore" LANGUAGES CXX)
 
-# The workspace supplies the target; a standalone app uses the installed package.
+# The workspace supplies the target; a standalone app uses the installed package
 if(NOT TARGET Polygons::Core)
     find_package(PolygonsCore 1.0 CONFIG REQUIRED)
 endif()

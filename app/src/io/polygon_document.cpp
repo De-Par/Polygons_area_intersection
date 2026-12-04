@@ -53,10 +53,10 @@ std::vector<Polygon> parsePolygonDocument(const QByteArray& json) {
     }
     const QJsonObject root = document.object();
     checkKeys(root, {"format", "version", "polygons"}, "$");
-    if (!root.value("format").isString() || root.value("format").toString() != "polygons") {
+    if (root.value("format").toString() != "polygons") {
         fail("$.format", "expected \"polygons\"");
     }
-    if (!root.value("version").isDouble() || root.value("version").toDouble() != 1.0) {
+    if (root.value("version").toDouble() != 1.0) {
         fail("$.version", "only version 1 is supported");
     }
     if (!root.value("polygons").isArray()) {
@@ -113,7 +113,7 @@ std::vector<Polygon> parsePolygonDocument(const QByteArray& json) {
         if (!ui::isEditablePolygon(points)) {
             fail(field + ".points", "use at least three distinct, noncollinear points");
         }
-        // Retain source order and interior points for subsequent mouse/table editing.
+        // Preserve source indices for canvas and table editing
         polygons.emplace_back(std::move(points), name.toStdString());
     }
     return polygons;
@@ -124,7 +124,7 @@ std::vector<Polygon> readPolygonDocument(const QString& filename) {
     if (!file.open(QIODevice::ReadOnly)) {
         throw DocumentError(file.errorString());
     }
-    // Bound the read itself, including for files whose size changes while reading.
+    // Limit bytes read even if the file grows during import
     const QByteArray json = file.read(kMaxDocumentBytes + 1);
     if (file.error() != QFileDevice::NoError) {
         throw DocumentError(file.errorString());

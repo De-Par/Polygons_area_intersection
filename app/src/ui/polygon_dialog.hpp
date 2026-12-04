@@ -11,16 +11,16 @@ class QTableWidget;
 
 namespace polygons::ui {
 
-/// A modal value editor; cancellation never mutates the source polygon.
+/// Edits a copy; cancellation leaves the source unchanged
 class PolygonDialog final : public QDialog {
     Q_OBJECT
 
   public:
     explicit PolygonDialog(const Polygon& polygon = {}, QWidget* parent = nullptr);
-    /// Read the edited value after exec() returns QDialog::Accepted.
+    /// Edited value, available after acceptance
     [[nodiscard]] const Polygon& polygon() const noexcept;
 
-    /// Commit the active cell and validate all coordinates before closing.
+    /// Commit the active cell and validate all coordinates before closing
     void accept() override;
 
   private:

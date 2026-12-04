@@ -142,7 +142,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     canvas_ = new PolygonCanvas(plotPanel);
     plotLayout->addWidget(canvas_, 1);
     auto* drawingBar = new QWidget(plotPanel);
-    // Reserve the same height in both modes to keep mouse coordinates stable.
+    // Keep canvas coordinates stable when drawing controls appear
     drawingBar->setMinimumHeight(fontMetrics().lineSpacing() * 3 + 12);
     auto* drawingLayout = new QHBoxLayout(drawingBar);
     drawingLayout->setContentsMargins(0, 0, 0, 0);
@@ -176,8 +176,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     resultLayout->addWidget(label(tr("units²"), "hint", resultCard));
     layout->addWidget(resultCard);
 
-    // Model and selection notifications drive the same update path, so displayed
-    // area and geometry cannot drift apart after editing or deleting a row.
+    // Keep the displayed area and canvas in sync through one update path
     connect(drawAction, &QAction::triggered, this, &MainWindow::drawPolygon);
     connect(coordinatesAction, &QAction::triggered, this, &MainWindow::addPolygonFromCoordinates);
     connect(editButton_, &QPushButton::clicked, this, &MainWindow::editPolygon);
@@ -230,7 +229,6 @@ void MainWindow::addPolygonFromCoordinates() {
     canvas_->cancelInteraction();
     const Polygon initial({}, tr("Polygon %1").arg(model_->rowCount() + 1).toStdString());
     PolygonDialog dialog(initial, this);
-    // Both creation paths commit complete values and reveal the new polygon.
     if (dialog.exec() == QDialog::Accepted) {
         model_->addPolygon(dialog.polygon());
         polygonList_->selectionModel()->clear();
@@ -246,7 +244,7 @@ void MainWindow::chooseImportFile() {
 }
 
 bool MainWindow::importFile(const QString& filename) {
-    // Validate the entire document before touching the model or selection.
+    // Validate the entire document before touching the model or selection
     try {
         auto polygons = io::readPolygonDocument(filename);
         canvas_->cancelInteraction();
@@ -280,7 +278,7 @@ void MainWindow::editPolygon() {
 void MainWindow::removeSelectedPolygons() {
     canvas_->cancelInteraction();
     auto rows = polygonList_->selectionModel()->selectedRows();
-    // Descending order preserves the row numbers of items still awaiting deletion.
+    // Delete from bottom to top to keep remaining row indices valid
     std::sort(rows.begin(), rows.end(),
               [](const QModelIndex& a, const QModelIndex& b) { return a.row() > b.row(); });
     for (const QModelIndex& row : rows) {
@@ -306,20 +304,16 @@ void MainWindow::refreshScene() {
 
     std::vector<Polygon> shapes;
     std::vector<PlotPolygon> plots;
-    // Source points retain their indices for mouse editing; derived hulls are used
-    // for rendering and clipping. An empty selection includes every model row.
+    // Keep source indices for editing and use hulls for rendering and clipping
     for (int row = 0; row < model_->rowCount(); ++row) {
-        const bool included = selected.isEmpty() || std::any_of(selected.begin(), selected.end(),
-                                                                [row](const QModelIndex& index) {
-                                                                    return index.row() == row;
-                                                                });
-        if (included) {
-            const Polygon& source = model_->polygonAt(row);
-            Polygon hull(convexHull(source.points()), source.name());
-            shapes.push_back(hull);
-            plots.push_back(
-                {std::move(hull), polygonColor(static_cast<std::size_t>(row)), row, source});
+        if (!selected.isEmpty() && !polygonList_->selectionModel()->isRowSelected(row, {})) {
+            continue;
         }
+        const Polygon& source = model_->polygonAt(row);
+        Polygon hull(convexHull(source.points()), source.name());
+        shapes.push_back(hull);
+        plots.push_back(
+            {std::move(hull), polygonColor(static_cast<std::size_t>(row)), row, source});
     }
     Polygon intersection = intersectPolygons(shapes);
     areaValue_->setText(shapes.empty() ? QString::fromUtf8("—")

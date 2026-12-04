@@ -6,7 +6,7 @@ class QListView;
 
 namespace polygons::ui {
 
-/// Wrap complete polygon names, including long unbroken words, to the list width.
+/// Wrap names to the list width, including words without spaces
 class PolygonItemDelegate final : public QStyledItemDelegate {
   public:
     explicit PolygonItemDelegate(QListView* view);
@@ -15,7 +15,7 @@ class PolygonItemDelegate final : public QStyledItemDelegate {
                const QModelIndex& index) const override;
 
   private:
-    QListView* view_; // The parent view owns the delegate.
+    QListView* view_; // The parent view owns the delegate
 };
 
 } // namespace polygons::ui

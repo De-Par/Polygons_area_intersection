@@ -12,14 +12,13 @@ namespace polygons::ui {
 class PolygonCanvas;
 class PolygonListModel;
 
-/// Connects model changes to the core API and presents the resulting scene.
-/// Widget pointers are non-owning handles; Qt's parent hierarchy owns the widgets.
+/// Connects the model, geometry and scene; Qt owns the child widgets
 class MainWindow final : public QMainWindow {
     Q_OBJECT
 
   public:
     explicit MainWindow(QWidget* parent = nullptr);
-    /// Append a complete file, or report an error without changing the session.
+    /// Append a valid file; on failure, report the error and keep the session
     bool importFile(const QString& filename);
 
   protected:

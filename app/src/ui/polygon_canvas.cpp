@@ -18,7 +18,7 @@ namespace polygons::ui {
 namespace {
 
 double gridStep(double span, double ticks) {
-    // Choose 1/2/5 multiples of powers of ten for readable coordinate labels.
+    // Use 1/2/5 × powers of ten for readable grid labels
     const double raw = span / ticks;
     const double power = std::pow(10.0, std::floor(std::log10(raw)));
     const double fraction = raw / power;
@@ -44,7 +44,7 @@ PolygonCanvas::PolygonCanvas(QWidget* parent) : QWidget(parent) {
 void PolygonCanvas::setScene(std::vector<PlotPolygon> polygons, Polygon intersection) {
     polygons_ = std::move(polygons);
     intersection_ = std::move(intersection);
-    // Live model updates must not move the coordinate system underneath a drag.
+    // Keep the viewport fixed during gestures
     if (!drawing_ && !drag_) {
         fitScene();
     }
@@ -52,7 +52,7 @@ void PolygonCanvas::setScene(std::vector<PlotPolygon> polygons, Polygon intersec
 }
 
 QRectF PolygonCanvas::plotRect() const {
-    // Leave enough room for scientific notation and the current system font.
+    // Allow space for scientific notation at the current font size
     const QFontMetrics metrics(font());
     const int left = std::max(68, metrics.horizontalAdvance("-1.000e+09") + 14);
     const int bottom = std::max(48, metrics.height() * 2 + 16);
@@ -131,8 +131,7 @@ bool PolygonCanvas::finishDrawing() {
 
 void PolygonCanvas::cancelInteraction() {
     if (drag_) {
-        // Restore before releasing the viewport lock; the controller updates
-        // the model synchronously and sends a fresh scene back to this widget.
+        // Restore while the viewport is locked during the synchronous model update
         const Drag cancelled = *drag_;
         emit polygonEdited(cancelled.hit.row, cancelled.original);
         drag_.reset();
@@ -164,8 +163,7 @@ PolygonCanvas::Hit PolygonCanvas::hitTest(const QPointF& position) const {
     }
     Hit closest;
     double distanceSquared = 9.0 * 9.0;
-    // Hit the original point set, not the sorted hull. Interior points and
-    // repeated closing vertices must still map to their model indices.
+    // Source indices include interior points and repeated closing vertices
     for (auto polygon = polygons_.rbegin(); polygon != polygons_.rend(); ++polygon) {
         if (polygon->row < 0) {
             continue;
@@ -207,7 +205,7 @@ void PolygonCanvas::updateDrag(const QPointF& position) {
     auto points = drag_->original.points();
     const int vertex = drag_->hit.vertex;
     for (std::size_t i = 0; i < points.size(); ++i) {
-        // Duplicate source entries share one visible handle and move together.
+        // Move coincident source vertices together
         if (vertex < 0 || points[i] == drag_->original.points()[static_cast<std::size_t>(vertex)]) {
             points[i].x += delta.x;
             points[i].y += delta.y;
@@ -228,7 +226,7 @@ void PolygonCanvas::addDraftPoint(const QPointF& position) {
     if (std::abs(point.x) > kCoordinateLimit || std::abs(point.y) > kCoordinateLimit) {
         return;
     }
-    // A double click and a closing click should not add duplicate vertices.
+    // Ignore duplicate clicks when finishing a draft
     for (const Point& existing : draft_) {
         const QPointF delta = toCanvas(existing) - position;
         if (delta.x() * delta.x() + delta.y() * delta.y() < 4.0) {
@@ -351,8 +349,7 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
     painter.fillRect(rect(), Qt::white);
 
     const QRectF plot = plotRect();
-    const auto map = [this](const Point& point) { return toCanvas(point); };
-    // A common scale preserves angles; Qt's downward Y axis is inverted.
+    // Preserve angles with one scale and invert the screen Y axis
     const double left = centerX_ - plot.width() / (2.0 * scale());
     const double right = centerX_ + plot.width() / (2.0 * scale());
     const double bottom = centerY_ - plot.height() / (2.0 * scale());
@@ -365,14 +362,14 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
     const auto tickLabel = [step](double value) {
         return QString::number(std::abs(value) < step * 1e-8 ? 0.0 : value, 'g', 6);
     };
-    // Derive each tick from its index instead of accumulating rounding error.
+    // Derive each tick from its index instead of accumulating rounding error
     const double firstX = std::ceil(left / step);
     for (int i = 0; i < 32; ++i) {
         const double x = (firstX + i) * step;
         if (x > right) {
             break;
         }
-        const double screenX = map({x, centerY_}).x();
+        const double screenX = toCanvas({x, centerY_}).x();
         painter.setPen(QColor("#edf0f6"));
         painter.drawLine(QPointF(screenX, plot.top()), QPointF(screenX, plot.bottom()));
         painter.setPen(QColor("#56657e"));
@@ -388,7 +385,7 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
         if (y > top) {
             break;
         }
-        const double screenY = map({centerX_, y}).y();
+        const double screenY = toCanvas({centerX_, y}).y();
         painter.setPen(QColor("#edf0f6"));
         painter.drawLine(QPointF(plot.left(), screenY), QPointF(plot.right(), screenY));
         painter.setPen(QColor("#56657e"));
@@ -399,11 +396,11 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
 
     painter.setPen(QPen(QColor("#c1cadb"), 1));
     if (left <= 0.0 && right >= 0.0) {
-        const double x = map({0, centerY_}).x();
+        const double x = toCanvas({0, centerY_}).x();
         painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
     }
     if (bottom <= 0.0 && top >= 0.0) {
-        const double y = map({centerX_, 0}).y();
+        const double y = toCanvas({centerX_, 0}).y();
         painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
     }
 
@@ -413,7 +410,7 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
                                  double width) {
         QPolygonF outline;
         for (const Point& point : polygon.points()) {
-            outline.append(map(point));
+            outline.append(toCanvas(point));
         }
         QColor fill = color;
         fill.setAlpha(alpha);
@@ -421,21 +418,23 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
         painter.setPen(QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.drawPolygon(outline);
     };
-    // Draw source fills first, then the shared area, and keep vertex markers on top.
+    // Draw fills, shared area, then vertex handles
     for (const auto& polygon : polygons_) {
         drawPolygon(polygon.hull, polygon.color, 22, 2.0);
     }
     if (!intersection_.empty()) {
         drawPolygon(intersection_, intersectionColor(), 90, 2.5);
     }
-    for (const auto& polygon : polygons_) {
-        painter.setPen(QPen(polygon.color, 1.5));
+    const auto drawVertices = [&](const std::vector<Point>& points, const QColor& color) {
+        painter.setPen(QPen(color, 1.5));
         painter.setBrush(Qt::white);
-        const auto& points =
-            polygon.source.empty() ? polygon.hull.points() : polygon.source.points();
         for (const Point& point : points) {
-            painter.drawEllipse(map(point), 4.5, 4.5);
+            painter.drawEllipse(toCanvas(point), 4.5, 4.5);
         }
+    };
+    for (const auto& polygon : polygons_) {
+        drawVertices(polygon.source.empty() ? polygon.hull.points() : polygon.source.points(),
+                     polygon.color);
     }
     if (drawing_) {
         const Polygon preview(convexHull(draft_));
@@ -443,20 +442,16 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
             drawPolygon(preview, draftColor_, 32, 2.0);
         } else if (preview.points().size() == 2) {
             painter.setPen(QPen(draftColor_, 2.0));
-            painter.drawLine(map(preview.points()[0]), map(preview.points()[1]));
+            painter.drawLine(toCanvas(preview.points()[0]), toCanvas(preview.points()[1]));
         }
         if (!draft_.empty() && draftCursor_) {
             painter.setPen(QPen(draftColor_, 1.0, Qt::DashLine));
-            painter.drawLine(map(draft_.back()), map(*draftCursor_));
+            painter.drawLine(toCanvas(draft_.back()), toCanvas(*draftCursor_));
         }
-        painter.setPen(QPen(draftColor_, 1.5));
-        painter.setBrush(Qt::white);
-        for (const Point& point : draft_) {
-            painter.drawEllipse(map(point), 4.5, 4.5);
-        }
+        drawVertices(draft_, draftColor_);
         if (!draft_.empty()) {
             painter.setBrush(draftColor_);
-            painter.drawEllipse(map(draft_.front()), 4.5, 4.5);
+            painter.drawEllipse(toCanvas(draft_.front()), 4.5, 4.5);
         }
     } else if (polygons_.empty()) {
         painter.setPen(QColor("#56657e"));

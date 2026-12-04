@@ -39,7 +39,7 @@ void PolygonListView::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void PolygonListView::mouseDoubleClickEvent(QMouseEvent* event) {
-    // Treat the second press consistently rather than opening an unrelated editor.
+    // Handle a double-click as another selection toggle
     mousePressEvent(event);
 }
 

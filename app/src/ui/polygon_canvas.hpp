@@ -14,41 +14,40 @@ class QFocusEvent;
 namespace polygons::ui {
 
 struct PlotPolygon {
-    // Geometry is computed in the core; color is frontend-only presentation data.
     Polygon hull;
     QColor color;
     int row = -1;
-    // Original point order is needed to edit source vertices, including interior points.
+    // Source order preserves vertex indices, including interior points
     Polygon source{};
 };
 
-/// Draws and edits a scene; changes are sent to the controller rather than owning model state.
+/// Draws the scene and emits edits; the model owns polygon data
 class PolygonCanvas final : public QWidget {
     Q_OBJECT
 
   public:
     explicit PolygonCanvas(QWidget* parent = nullptr);
-    /// Replace the complete scene with finite hulls computed by the core.
+    /// Replace the scene with finite hulls computed by the core
     void setScene(std::vector<PlotPolygon> polygons, Polygon intersection);
 
-    /// Collect points in the current viewport without committing them to the model.
+    /// Collect draft points without changing the model
     void beginDrawing(const QColor& color);
-    /// Emit one valid draft and leave drawing mode; incomplete drafts stay active.
+    /// Commit a valid draft; keep incomplete drafts active
     bool finishDrawing();
-    /// Discard a draft or emit the original polygon to roll back an active drag.
+    /// Discard the draft or restore the polygon being dragged
     void cancelInteraction();
-    /// Recenter visible hulls. Gestures lock the viewport until they end.
+    /// Fit visible hulls when no gesture is active
     void fitScene();
     [[nodiscard]] bool isDrawing() const noexcept;
     [[nodiscard]] bool isDragging() const noexcept;
     [[nodiscard]] int draftPointCount() const noexcept;
-    /// World/screen transforms share one scale, including during live model updates.
+    /// World/screen transforms use a uniform scale locked during gestures
     [[nodiscard]] QPointF toCanvas(const Point& point) const;
     [[nodiscard]] Point fromCanvas(const QPointF& position) const;
 
   signals:
     void polygonCreated(polygons::Polygon polygon);
-    /// Source order and name are preserved; the row refers to the supplied scene.
+    /// Preserves source order and name; row identifies the model entry in the scene
     void polygonEdited(int row, polygons::Polygon polygon);
     void drawingChanged(bool drawing);
     void draftChanged(int count, bool canFinish);
@@ -65,7 +64,7 @@ class PolygonCanvas final : public QWidget {
   private:
     struct Hit {
         int row = -1;
-        int vertex = -1; // A negative vertex index represents the polygon body.
+        int vertex = -1; // Negative means the polygon body
     };
     struct Drag {
         Hit hit;
@@ -97,5 +96,4 @@ class PolygonCanvas final : public QWidget {
 
 } // namespace polygons::ui
 
-// Qt event transport belongs to the frontend; the core headers remain Qt-free.
 Q_DECLARE_METATYPE(polygons::Polygon)

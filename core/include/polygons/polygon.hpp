@@ -7,6 +7,7 @@
 
 namespace polygons {
 
+/// Stores points in source order without validation or hull construction
 class Polygon {
 public:
     Polygon() = default;
@@ -19,6 +20,7 @@ public:
 
     [[nodiscard]] bool empty() const noexcept;
 
+    /// Absolute contour area; fewer than three points give zero
     [[nodiscard]] double area() const noexcept;
 
 private:

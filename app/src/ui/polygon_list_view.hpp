@@ -4,7 +4,7 @@
 
 namespace polygons::ui {
 
-/// Plain clicks toggle a focused subset off; modified clicks retain Qt's group selection.
+/// Plain clicks toggle a focused subset off; modified clicks retain Qt's group selection
 class PolygonListView final : public QListView {
   public:
     explicit PolygonListView(QWidget* parent = nullptr);

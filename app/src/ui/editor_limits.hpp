@@ -9,8 +9,7 @@ namespace polygons::ui {
 
 inline constexpr double kCoordinateLimit = 1e9;
 
-/// The frontend accepts finite, bounded point sets with a two-dimensional hull.
-/// Keep these restrictions outside the reusable geometry library.
+/// Frontend limits: finite coordinates within ±1e9 and a two-dimensional hull
 inline bool isEditablePolygon(const std::vector<Point>& points) {
     const bool bounded = std::all_of(points.begin(), points.end(), [](const Point& point) {
         return std::isfinite(point.x) && std::isfinite(point.y) &&

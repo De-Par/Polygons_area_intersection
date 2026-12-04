@@ -13,15 +13,16 @@ inline constexpr int kMaxDocumentBytes = 4 * 1024 * 1024;
 inline constexpr int kMaxDocumentPolygons = 256;
 inline constexpr int kMaxDocumentPoints = 10000;
 
-/// A readable file/field error. Parsing never changes the application's model.
+/// Import failure with a file or JSON field description
 class DocumentError final : public std::runtime_error {
   public:
     explicit DocumentError(const QString& message);
 };
 
-/// Read the complete, versioned UTF-8 JSON document before returning source points.
-/// Throws DocumentError for invalid syntax, unsupported versions or invalid geometry.
+/// Validate the whole document and preserve source point order
+/// Throws DocumentError on invalid syntax, version or geometry
 [[nodiscard]] std::vector<Polygon> parsePolygonDocument(const QByteArray& json);
+/// Read a bounded UTF-8 file; throws DocumentError on read or validation failure
 [[nodiscard]] std::vector<Polygon> readPolygonDocument(const QString& filename);
 
 } // namespace polygons::io

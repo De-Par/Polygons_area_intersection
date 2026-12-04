@@ -7,7 +7,7 @@
 #include <QLocale>
 
 int main(int argc, char* argv[]) {
-    // Keep the English interface and numeric conventions independent of the OS locale.
+    // Keep the English interface and numeric conventions independent of the OS locale
     QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
     QApplication application(argc, argv);
     QApplication::setApplicationName("Polygons");

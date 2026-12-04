@@ -14,7 +14,6 @@ namespace polygons::ui {
 PolygonListModel::PolygonListModel(QObject* parent) : QAbstractListModel(parent) {}
 
 int PolygonListModel::rowCount(const QModelIndex& parent) const {
-    // This is a flat list: indexes never have children.
     return parent.isValid() ? 0 : static_cast<int>(polygons_.size());
 }
 
@@ -58,11 +57,10 @@ void PolygonListModel::addPolygons(std::vector<Polygon> polygons) {
     if (polygons.empty()) {
         return;
     }
-    // Allocate before notifying Qt so allocation failure cannot leave an open change.
+    // Reserve first so allocation failure cannot interrupt a Qt change notification
     polygons_.reserve(polygons_.size() + polygons.size());
     const int first = rowCount();
     const int last = first + static_cast<int>(polygons.size()) - 1;
-    // Notify views before changing storage and after it is consistent again.
     beginInsertRows({}, first, last);
     polygons_.insert(polygons_.end(), std::make_move_iterator(polygons.begin()),
                      std::make_move_iterator(polygons.end()));
@@ -82,7 +80,7 @@ bool PolygonListModel::removeRows(int row, int count, const QModelIndex& parent)
     beginRemoveRows({}, row, row + count - 1);
     polygons_.erase(polygons_.begin() + row, polygons_.begin() + row + count);
     endRemoveRows();
-    // Row numbers determine colors, so refresh markers after a deletion.
+    // Row numbers determine colors, so refresh markers after a deletion
     if (row < rowCount()) {
         emit dataChanged(index(row), index(rowCount() - 1), {Qt::DecorationRole});
     }

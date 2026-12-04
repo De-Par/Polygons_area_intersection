@@ -26,7 +26,7 @@ class CoordinateTable final : public QTableWidget {
     explicit CoordinateTable(QWidget* parent) : QTableWidget(0, 2, parent) {}
 
     void finishEditing() {
-        // A closed editor can still exist until Qt processes deferred deletion.
+        // Skip closed editors awaiting deferred deletion
         for (auto* editor : findChildren<QLineEdit*>("coordinateEditor")) {
             if (!editor->isHidden()) {
                 commitData(editor);
@@ -45,7 +45,7 @@ class CoordinateDelegate final : public QStyledItemDelegate {
         auto* editor = new QLineEdit(parent);
         editor->setObjectName("coordinateEditor");
         auto* validator = new QDoubleValidator(-kCoordinateLimit, kCoordinateLimit, 15, editor);
-        // Parsing and editing share decimal-point syntax on every system locale.
+        // Use decimal points regardless of the system locale
         validator->setLocale(QLocale::c());
         validator->setNotation(QDoubleValidator::ScientificNotation);
         editor->setValidator(validator);
@@ -158,7 +158,7 @@ void PolygonDialog::addPoint(const Point* point) {
 
 void PolygonDialog::removeSelectedPoints() {
     auto rows = pointTable_->selectionModel()->selectedRows();
-    // selectedRows() avoids deleting a row twice when both coordinate cells are selected.
+    // Delete each selected row once, from bottom to top
     std::sort(rows.begin(), rows.end(),
               [](const QModelIndex& a, const QModelIndex& b) { return a.row() > b.row(); });
     for (const QModelIndex& row : rows) {
@@ -172,13 +172,12 @@ void PolygonDialog::showError(const QString& message) {
 }
 
 void PolygonDialog::accept() {
-    // Saving via the default button need not trigger a focus-out event.
+    // Commit the active cell when Save does not move focus
     static_cast<CoordinateTable*>(pointTable_)->finishEditing();
     std::vector<Point> points;
     points.reserve(static_cast<std::size_t>(pointTable_->rowCount()));
     for (int row = 0; row < pointTable_->rowCount(); ++row) {
-        // Revalidate table data rather than relying on the delegate alone: items
-        // can also be supplied programmatically or contain an incomplete edit.
+        // Recheck programmatic values and incomplete edits
         Point point;
         for (int column = 0; column < 2; ++column) {
             const QTableWidgetItem* item = pointTable_->item(row, column);
