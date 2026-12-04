@@ -15,7 +15,7 @@ jobs:
       matrix:
         build_type: [Debug, Release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Qt and Ninja
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev ninja-build
       - name: Configure
@@ -28,7 +28,7 @@ jobs:
   core:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure standalone core with ASan and UBSan
         run: cmake -S core -B build/ci-core -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPOLYGONS_ENABLE_SANITIZERS=ON
       - name: Build
