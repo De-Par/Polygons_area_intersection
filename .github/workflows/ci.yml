@@ -83,6 +83,11 @@ jobs:
           cmake --build build/desktop --config ${{ matrix.config }}
           cmake --install build/desktop --config ${{ matrix.config }} --prefix "$GITHUB_WORKSPACE/stage/desktop"
           cmake --install build/desktop --config ${{ matrix.config }} --prefix "$GITHUB_WORKSPACE/stage" --component Tests
+      - name: Sign and verify macOS app
+        if: runner.os == 'macOS'
+        run: |
+          macdeployqt stage/desktop/Polygons.app -codesign=-
+          codesign --verify --deep --strict stage/desktop/Polygons.app
       - name: Archive desktop and tests
         working-directory: stage
         env:
@@ -134,6 +139,7 @@ jobs:
         run: |
           runtime_path="$PATH"
           if [[ "$RUNNER_OS" == macOS ]]; then
+            codesign --verify --deep --strict stage/desktop/Polygons.app
             app=stage/desktop/Polygons.app/Contents/MacOS/Polygons
           elif [[ "$RUNNER_OS" == Windows ]]; then
             app=stage/desktop/bin/Polygons.exe
@@ -235,6 +241,11 @@ jobs:
           else
             archive="$PACKAGE_NAME.tar.gz"
             cmake -E chdir stage cmake -E tar czf "$PACKAGE_DIRECTORY/$archive" --format=gnutar "$PACKAGE_NAME"
+          fi
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            cmake -E make_directory verified
+            cmake -E chdir verified cmake -E tar xf "$PACKAGE_DIRECTORY/$archive"
+            codesign --verify --deep --strict "verified/$PACKAGE_NAME/Polygons.app"
           fi
           cmake -E chdir "$PACKAGE_DIRECTORY" cmake -E sha256sum "$archive" > "$PACKAGE_DIRECTORY/SHA256SUMS"
       - uses: actions/upload-artifact@v7

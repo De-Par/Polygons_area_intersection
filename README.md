@@ -173,5 +173,8 @@ linux-x64/
 ```
 
 Platforms: `linux-x64`, `macos-arm64`, `windows-x64`.
+macOS bundles are ad-hoc signed and verified after deployment, transfer and final archive extraction.
+They are not notarized; the first launch of a downloaded app may require **System Settings →
+Privacy & Security → Open Anyway**.
 Windows release packages use ZIP; Linux/macOS use tar.gz. Inside the release package,
 the core SDK is in `core/`; the app is in `bin/` or `Polygons.app` on macOS.
