@@ -32,7 +32,7 @@ target_include_directories(polygons_widgets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/
 target_link_libraries(polygons_widgets PUBLIC Polygons::Core Qt6::Widgets)
 polygons_app_options(polygons_widgets)
 
-add_executable(Polygons src/main.cpp resources/resources.qrc)
+qt_add_executable(Polygons src/main.cpp resources/resources.qrc)
 target_compile_definitions(Polygons PRIVATE POLYGONS_APP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(Polygons PRIVATE polygons_widgets)
 polygons_app_options(Polygons)

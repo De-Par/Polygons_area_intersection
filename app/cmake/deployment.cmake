@@ -22,6 +22,7 @@ if(POLYGONS_DEPLOY_QT)
             INSTALL_RPATH "@executable_path/../Frameworks"
         )
     elseif(UNIX)
+        qt_import_plugins(Polygons INCLUDE Qt6::QOffscreenIntegrationPlugin)
         set_target_properties(Polygons PROPERTIES
             INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}"
         )

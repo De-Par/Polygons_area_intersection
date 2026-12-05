@@ -27,6 +27,7 @@ inline void showWidget(QWidget& widget) {
 }
 
 template <typename Test> int runTests(int argc, char* argv[]) {
+    qputenv("QT_FORCE_STDERR_LOGGING", "1");
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication application(argc, argv);
     // Keep modal tests running after a window closes

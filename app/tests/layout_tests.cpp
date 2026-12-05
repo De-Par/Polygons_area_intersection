@@ -29,14 +29,24 @@ void verifyText(QWidget& root) {
         const int flags =
             static_cast<int>(text->alignment()) | (text->wordWrap() ? Qt::TextWordWrap : 0);
         const QRect needed = text->fontMetrics().boundingRect(available, flags, text->text());
-        QVERIFY2(needed.height() <= available.height(), qPrintable(text->objectName() + " height"));
-        QVERIFY2(needed.width() <= available.width(), qPrintable(text->objectName() + " width"));
+        const QString details = QString("%1 (%2): needs %3x%4 px, has %5x%6 px")
+                                    .arg(text->objectName(), text->text())
+                                    .arg(needed.width())
+                                    .arg(needed.height())
+                                    .arg(available.width())
+                                    .arg(available.height());
+        QVERIFY2(needed.height() <= available.height(), qPrintable(details));
+        QVERIFY2(needed.width() <= available.width(), qPrintable(details));
     }
     for (auto* button : root.findChildren<QPushButton*>()) {
         if (button->isVisible()) {
-            QVERIFY2(button->fontMetrics().horizontalAdvance(button->text()) + 24 <=
-                         button->width(),
-                     qPrintable(button->objectName()));
+            const int needed =
+                button->fontMetrics().size(Qt::TextShowMnemonic, button->text()).width() + 24;
+            QVERIFY2(needed <= button->width(),
+                     qPrintable(QString("%1 (%2): needs %3 px, has %4 px")
+                                    .arg(button->objectName(), button->text())
+                                    .arg(needed)
+                                    .arg(button->width())));
         }
     }
 }
@@ -47,21 +57,47 @@ class LayoutTests final : public QObject {
     Q_OBJECT
 
   private slots:
+    void mnemonicButtonsFit_data() {
+        QTest::addColumn<QString>("text");
+        QTest::newRow("shortcut") << QString("&Save document");
+        QTest::newRow("literal-ampersand") << QString("Save && close");
+        QTest::newRow("suffix-shortcut") << QString("Save document (&S)");
+    }
+
+    void mnemonicButtonsFit() {
+        QFETCH(QString, text);
+        QWidget widget;
+        auto* button = new QPushButton(text, &widget);
+        button->setObjectName("mnemonicButton");
+        showWidget(widget);
+        button->resize(button->sizeHint());
+        verifyText(widget);
+    }
+
     void allTextFits_data() {
         QTest::addColumn<QSize>("size");
         QTest::addColumn<double>("fontSize");
-        QTest::newRow("compact") << QSize(840, 640) << 10.0;
-        QTest::newRow("default") << QSize(1120, 780) << 10.0;
-        QTest::newRow("large-font") << QSize(1024, 768) << 14.0;
-        QTest::newRow("wide") << QSize(1600, 900) << 10.0;
+        QTest::addColumn<QString>("fontFamily");
+        QTest::newRow("compact") << QSize(840, 640) << 10.0 << QString();
+        QTest::newRow("default") << QSize(1120, 780) << 10.0 << QString();
+        QTest::newRow("large-font") << QSize(1024, 768) << 14.0 << QString();
+        QTest::newRow("wide") << QSize(1600, 900) << 10.0 << QString();
+        QTest::newRow("arial") << QSize(840, 640) << 10.0 << QString("Arial");
+        QTest::newRow("arial-large") << QSize(1024, 768) << 14.0 << QString("Arial");
+        QTest::newRow("verdana") << QSize(840, 640) << 10.0 << QString("Verdana");
+        QTest::newRow("verdana-large") << QSize(1024, 768) << 14.0 << QString("Verdana");
     }
 
     void allTextFits() {
         QFETCH(QSize, size);
         QFETCH(double, fontSize);
+        QFETCH(QString, fontFamily);
         const QFont original = QApplication::font();
         QFont enlarged = original;
         enlarged.setPointSizeF(fontSize);
+        if (!fontFamily.isEmpty()) {
+            enlarged.setFamily(fontFamily);
+        }
         QApplication::setFont(enlarged);
         MainWindow window;
         window.resize(size);
