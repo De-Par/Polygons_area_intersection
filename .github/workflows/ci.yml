@@ -124,7 +124,8 @@ jobs:
           REPORT_DIRECTORY: ${{ github.workspace }}/artifacts/${{ env.CI_PLATFORM }}/tests/${{ matrix.config }}
         run: |
           cmake -E make_directory "$REPORT_DIRECTORY"
-          ctest --test-dir stage/tests --output-on-failure --no-tests=error \
+          ctest --test-dir stage/tests --verbose --no-tests=error \
+            --test-output-size-passed 32768 --test-output-size-failed 32768 \
             --output-junit "$REPORT_DIRECTORY/junit.xml" --output-log "$REPORT_DIRECTORY/ctest.log"
       - name: Smoke test deployed app
         timeout-minutes: 1
@@ -146,11 +147,9 @@ jobs:
       - &test-summary
         name: Summarize test results
         if: always() && hashFiles('artifacts/**/junit.xml') != ''
-        uses: test-summary/action@v2.6
-        with:
-          paths: artifacts/**/junit.xml
-          show: all
-          folded: true
+        run: |
+          python -m unittest discover -s .github/ci
+          python .github/ci/summarize_tests.py artifacts >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -183,7 +182,8 @@ jobs:
           REPORT_DIRECTORY: ${{ github.workspace }}/artifacts/${{ env.CI_PLATFORM }}/sanitizers
         run: |
           cmake -E make_directory "$REPORT_DIRECTORY"
-          ctest --test-dir build/san -C RelWithDebInfo --output-on-failure --no-tests=error \
+          ctest --test-dir build/san -C RelWithDebInfo --verbose --no-tests=error \
+            --test-output-size-passed 32768 --test-output-size-failed 32768 \
             --output-junit "$REPORT_DIRECTORY/junit.xml" --output-log "$REPORT_DIRECTORY/ctest.log"
           if [[ "$RUNNER_OS" == macOS ]]; then
             app=build/san/RelWithDebInfo/Polygons.app/Contents/MacOS/Polygons

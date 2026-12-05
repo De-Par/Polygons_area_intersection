@@ -148,8 +148,9 @@ tests run from the resulting artifacts. Qt is pinned to **6.8.3** and cached.
 After both configurations' tests pass, sanitizers rebuild the core, desktop and all tests
 in **RelWithDebInfo**: **ASan + UBSan** on Linux/macOS, **ASan** on Windows.
 All six test suites and an app startup check run under sanitizers before final packaging.
-Each test job publishes a visual CTest report in **Summary**, including failed suites.
-Individual Qt Test cases remain in the logs.
+Each test job publishes a CTest report in **Summary** with status, duration and expandable
+logs, including individual Qt Test cases. JUnit output keeps up to 32 KiB per suite;
+the complete output is available in `ctest.log`.
 
 Download outputs from a [workflow run](https://github.com/De-Par/Polygons_area_intersection/actions/workflows/ci.yml) → **Artifacts**:
 
