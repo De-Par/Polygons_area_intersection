@@ -295,6 +295,7 @@ jobs:
     strategy: *build-configs
     env: &windows-platform
       CI_PLATFORM: windows-x64
+      QT_QPA_FONTDIR: C:/Windows/Fonts
     steps: *core-steps
 
   desktop-windows:

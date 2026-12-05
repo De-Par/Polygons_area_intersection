@@ -13,11 +13,6 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationName("Polygons");
     QApplication::setApplicationVersion(POLYGONS_APP_VERSION);
     QApplication::setOrganizationName("Polygons");
-    QApplication::setWindowIcon(QIcon(":/icons/logo.ico"));
-    QApplication::setStyle("Fusion");
-    QApplication::setLayoutDirection(Qt::LeftToRight);
-    polygons::ui::applyTheme(application);
-
     QCommandLineParser parser;
     parser.setApplicationDescription(
         "Compute and visualize intersections of convex polygon hulls.");
@@ -30,6 +25,10 @@ int main(int argc, char* argv[]) {
     if (files.size() > 1) {
         parser.showHelp(1);
     }
+    QApplication::setWindowIcon(QIcon(":/icons/logo.ico"));
+    QApplication::setStyle("Fusion");
+    QApplication::setLayoutDirection(Qt::LeftToRight);
+    polygons::ui::applyTheme(application);
     polygons::ui::MainWindow window;
     if (!files.isEmpty() && !window.importFile(files.front())) {
         return 1;

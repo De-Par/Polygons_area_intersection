@@ -5,6 +5,7 @@
 #include "ui/polygon_list_model.hpp"
 
 #include <QApplication>
+#include <QFontDatabase>
 #include <QLabel>
 #include <QListView>
 #include <QPushButton>
@@ -57,6 +58,11 @@ class LayoutTests final : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() {
+        QVERIFY2(!QFontDatabase::families().isEmpty(),
+                 "Qt found no fonts; set QT_QPA_FONTDIR when using the offscreen platform");
+    }
+
     void mnemonicButtonsFit_data() {
         QTest::addColumn<QString>("text");
         QTest::newRow("shortcut") << QString("&Save document");
