@@ -148,6 +148,8 @@ tests run from the resulting artifacts. Qt is pinned to **6.8.3** and cached.
 After both configurations' tests pass, sanitizers rebuild the core, desktop and all tests
 in **RelWithDebInfo**: **ASan + UBSan** on Linux/macOS, **ASan** on Windows.
 All six test suites and an app startup check run under sanitizers before final packaging.
+Each test job publishes a visual CTest report in **Summary**, including failed suites.
+Individual Qt Test cases remain in the logs.
 
 Download outputs from a [workflow run](https://github.com/De-Par/Polygons_area_intersection/actions/workflows/ci.yml) → **Artifacts**:
 
