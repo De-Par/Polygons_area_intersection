@@ -1,0 +1,31 @@
+name: Build environment
+description: Configure the native compiler and optional Qt installation
+inputs:
+  qt:
+    description: Install Qt for desktop builds and tests
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up MSVC
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (!$vs) { throw 'MSVC installation not found' }
+        $vcvars = "$vs/VC/Auxiliary/Build/vcvars64.bat"
+        $environment = & cmd /c "call `"$vcvars`" >nul && set"
+        if ($LASTEXITCODE) { throw 'MSVC environment setup failed' }
+        foreach ($line in $environment) {
+          if ($line -match '^(PATH|INCLUDE|LIB|LIBPATH|VCINSTALLDIR|VCToolsInstallDir|WindowsSdkDir)=(.*)$') {
+            Add-Content -Path $env:GITHUB_ENV -Value $line -Encoding utf8
+          }
+        }
+    - name: Install Qt
+      if: inputs.qt == 'true'
+      uses: jurplel/install-qt-action@v4.5.0
+      with:
+        version: '6.8.3'
+        archives: qtbase icu
+        cache: 'true'

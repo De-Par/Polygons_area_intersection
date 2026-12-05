@@ -1,10 +1,12 @@
 #pragma once
 
 #include "ui/main_window.hpp"
+#include "ui/polygon_list_model.hpp"
 #include "ui/theme.hpp"
 
 #include <QAction>
 #include <QApplication>
+#include <QListView>
 #include <QMenu>
 #include <QPushButton>
 #include <QTest>
@@ -13,6 +15,16 @@
 #include <functional>
 
 namespace polygons::tests {
+
+inline ui::PolygonListModel* polygonModel(const ui::MainWindow& window) {
+    return qobject_cast<ui::PolygonListModel*>(
+        window.findChild<QListView*>("polygonList")->model());
+}
+
+inline void showWidget(QWidget& widget) {
+    widget.show();
+    QApplication::processEvents();
+}
 
 template <typename Test> int runTests(int argc, char* argv[]) {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);

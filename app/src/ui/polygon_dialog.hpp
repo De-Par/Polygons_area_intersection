@@ -6,7 +6,6 @@
 
 class QLabel;
 class QLineEdit;
-class QPushButton;
 class QTableWidget;
 
 namespace polygons::ui {
@@ -31,7 +30,6 @@ class PolygonDialog final : public QDialog {
     QLineEdit* nameEdit_;
     QTableWidget* pointTable_;
     QLabel* errorLabel_;
-    QPushButton* removeButton_;
     Polygon result_;
 };
 

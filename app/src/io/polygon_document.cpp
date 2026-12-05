@@ -27,11 +27,11 @@ void checkKeys(const QJsonObject& object, const QStringList& allowed, const QStr
 }
 
 double coordinate(const QJsonValue& value, const QString& field) {
-    if (!value.isDouble() || !std::isfinite(value.toDouble()) ||
-        std::abs(value.toDouble()) > ui::kCoordinateLimit) {
+    const double number = value.toDouble();
+    if (!value.isDouble() || !std::isfinite(number) || std::abs(number) > ui::kCoordinateLimit) {
         fail(field, "expected a finite number between -1e9 and 1e9");
     }
-    return value.toDouble();
+    return number;
 }
 
 } // namespace
@@ -103,10 +103,10 @@ std::vector<Polygon> parsePolygonDocument(const QByteArray& json) {
         points.reserve(static_cast<std::size_t>(pairs.size()));
         for (int p = 0; p < pairs.size(); ++p) {
             const QString pointField = field + QString(".points[%1]").arg(p);
-            if (!pairs[p].isArray() || pairs[p].toArray().size() != 2) {
+            const QJsonArray pair = pairs[p].toArray();
+            if (pair.size() != 2) {
                 fail(pointField, "expected exactly two numbers: [x, y]");
             }
-            const QJsonArray pair = pairs[p].toArray();
             points.push_back(
                 {coordinate(pair[0], pointField + "[0]"), coordinate(pair[1], pointField + "[1]")});
         }

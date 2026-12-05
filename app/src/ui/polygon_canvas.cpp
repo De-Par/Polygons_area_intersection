@@ -44,10 +44,7 @@ PolygonCanvas::PolygonCanvas(QWidget* parent) : QWidget(parent) {
 void PolygonCanvas::setScene(std::vector<PlotPolygon> polygons, Polygon intersection) {
     polygons_ = std::move(polygons);
     intersection_ = std::move(intersection);
-    // Keep the viewport fixed during gestures
-    if (!drawing_ && !drag_) {
-        fitScene();
-    }
+    fitScene();
     update();
 }
 
@@ -59,24 +56,27 @@ QRectF PolygonCanvas::plotRect() const {
     return QRectF(rect()).adjusted(left, metrics.height() + 6, -24, -bottom);
 }
 
-double PolygonCanvas::scale() const {
-    const QRectF plot = plotRect();
+double PolygonCanvas::scale(const QRectF& plot) const {
     return std::min(plot.width() / spanX_, plot.height() / spanY_);
 }
 
 QPointF PolygonCanvas::toCanvas(const Point& point) const {
-    const QPointF center = plotRect().center();
-    return {center.x() + (point.x - centerX_) * scale(),
-            center.y() - (point.y - centerY_) * scale()};
+    const QRectF plot = plotRect();
+    const QPointF center = plot.center();
+    const double zoom = scale(plot);
+    return {center.x() + (point.x - centerX_) * zoom, center.y() - (point.y - centerY_) * zoom};
 }
 
 Point PolygonCanvas::fromCanvas(const QPointF& position) const {
-    const QPointF center = plotRect().center();
-    return {centerX_ + (position.x() - center.x()) / scale(),
-            centerY_ - (position.y() - center.y()) / scale()};
+    const QRectF plot = plotRect();
+    const QPointF center = plot.center();
+    const double zoom = scale(plot);
+    return {centerX_ + (position.x() - center.x()) / zoom,
+            centerY_ - (position.y() - center.y()) / zoom};
 }
 
 void PolygonCanvas::fitScene() {
+    // Keep the viewport fixed during gestures
     if (drawing_ || drag_) {
         return;
     }
@@ -350,14 +350,16 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
 
     const QRectF plot = plotRect();
     // Preserve angles with one scale and invert the screen Y axis
-    const double left = centerX_ - plot.width() / (2.0 * scale());
-    const double right = centerX_ + plot.width() / (2.0 * scale());
-    const double bottom = centerY_ - plot.height() / (2.0 * scale());
-    const double top = centerY_ + plot.height() / (2.0 * scale());
-    const double maxLabelWidth = fontMetrics().horizontalAdvance("-1.000e+09") + 16.0;
+    const double zoom = scale(plot);
+    const QFontMetrics metrics = fontMetrics();
+    const double left = centerX_ - plot.width() / (2.0 * zoom);
+    const double right = centerX_ + plot.width() / (2.0 * zoom);
+    const double bottom = centerY_ - plot.height() / (2.0 * zoom);
+    const double top = centerY_ + plot.height() / (2.0 * zoom);
+    const double maxLabelWidth = metrics.horizontalAdvance("-1.000e+09") + 16.0;
     const double ticks = std::clamp(
-        std::min(plot.width() / maxLabelWidth, plot.height() / (fontMetrics().height() + 18.0)),
-        2.0, 10.0);
+        std::min(plot.width() / maxLabelWidth, plot.height() / (metrics.height() + 18.0)), 2.0,
+        10.0);
     const double step = gridStep(std::max(right - left, top - bottom), ticks);
     const auto tickLabel = [step](double value) {
         return QString::number(std::abs(value) < step * 1e-8 ? 0.0 : value, 'g', 6);
@@ -374,9 +376,9 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
         painter.drawLine(QPointF(screenX, plot.top()), QPointF(screenX, plot.bottom()));
         painter.setPen(QColor("#56657e"));
         const QString text = tickLabel(x);
-        const double width = fontMetrics().horizontalAdvance(text) + 8.0;
+        const double width = metrics.horizontalAdvance(text) + 8.0;
         const double labelX = std::clamp(screenX - width / 2.0, 0.0, this->width() - width);
-        painter.drawText(QRectF(labelX, plot.bottom() + 8, width, fontMetrics().height()),
+        painter.drawText(QRectF(labelX, plot.bottom() + 8, width, metrics.height()),
                          Qt::AlignCenter, text);
     }
     const double firstY = std::ceil(bottom / step);
@@ -389,9 +391,9 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
         painter.setPen(QColor("#edf0f6"));
         painter.drawLine(QPointF(plot.left(), screenY), QPointF(plot.right(), screenY));
         painter.setPen(QColor("#56657e"));
-        painter.drawText(QRectF(0, screenY - fontMetrics().height() / 2.0, plot.left() - 12,
-                                fontMetrics().height()),
-                         Qt::AlignRight | Qt::AlignVCenter, tickLabel(y));
+        painter.drawText(
+            QRectF(0, screenY - metrics.height() / 2.0, plot.left() - 12, metrics.height()),
+            Qt::AlignRight | Qt::AlignVCenter, tickLabel(y));
     }
 
     painter.setPen(QPen(QColor("#c1cadb"), 1));
@@ -406,10 +408,10 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
 
     painter.save();
     painter.setClipRect(plot);
-    const auto drawPolygon = [&](const Polygon& polygon, const QColor& color, int alpha,
+    const auto drawPolygon = [&](const std::vector<Point>& points, const QColor& color, int alpha,
                                  double width) {
         QPolygonF outline;
-        for (const Point& point : polygon.points()) {
+        for (const Point& point : points) {
             outline.append(toCanvas(point));
         }
         QColor fill = color;
@@ -420,10 +422,10 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
     };
     // Draw fills, shared area, then vertex handles
     for (const auto& polygon : polygons_) {
-        drawPolygon(polygon.hull, polygon.color, 22, 2.0);
+        drawPolygon(polygon.hull.points(), polygon.color, 22, 2.0);
     }
     if (!intersection_.empty()) {
-        drawPolygon(intersection_, intersectionColor(), 90, 2.5);
+        drawPolygon(intersection_.points(), intersectionColor(), 90, 2.5);
     }
     const auto drawVertices = [&](const std::vector<Point>& points, const QColor& color) {
         painter.setPen(QPen(color, 1.5));
@@ -437,12 +439,12 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
                      polygon.color);
     }
     if (drawing_) {
-        const Polygon preview(convexHull(draft_));
-        if (preview.points().size() >= 3) {
+        const auto preview = convexHull(draft_);
+        if (preview.size() >= 3) {
             drawPolygon(preview, draftColor_, 32, 2.0);
-        } else if (preview.points().size() == 2) {
+        } else if (preview.size() == 2) {
             painter.setPen(QPen(draftColor_, 2.0));
-            painter.drawLine(toCanvas(preview.points()[0]), toCanvas(preview.points()[1]));
+            painter.drawLine(toCanvas(preview[0]), toCanvas(preview[1]));
         }
         if (!draft_.empty() && draftCursor_) {
             painter.setPen(QPen(draftColor_, 1.0, Qt::DashLine));
@@ -463,10 +465,10 @@ void PolygonCanvas::paintEvent(QPaintEvent*) {
     painter.setPen(QColor("#a5afc1"));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(plot);
-    painter.drawText(QRectF(plot.right() - 20, height() - fontMetrics().height() - 4, 20,
-                            fontMetrics().height()),
-                     Qt::AlignCenter, "X");
-    painter.drawText(QRectF(plot.left() - 26, 0, 20, fontMetrics().height()), Qt::AlignCenter, "Y");
+    painter.drawText(
+        QRectF(plot.right() - 20, height() - metrics.height() - 4, 20, metrics.height()),
+        Qt::AlignCenter, "X");
+    painter.drawText(QRectF(plot.left() - 26, 0, 20, metrics.height()), Qt::AlignCenter, "Y");
 }
 
 } // namespace polygons::ui

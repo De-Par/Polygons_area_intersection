@@ -18,11 +18,11 @@ long double cross(const Point& origin, const Point& a, const Point& b) {
 }
 
 long double edgeTolerance(const Point& a, const Point& b) {
-    return kGeometryEpsilon * std::hypot(static_cast<long double>(b.x) - a.x, static_cast<long double>(b.y) - a.y);
+    return kGeometryEpsilon *
+           std::hypot(static_cast<long double>(b.x) - a.x, static_cast<long double>(b.y) - a.y);
 }
 
-std::vector<Point> clip(const std::vector<Point>& subject, const std::vector<Point>& boundary) {
-    std::vector<Point> output = subject;
+std::vector<Point> clip(std::vector<Point> output, const std::vector<Point>& boundary) {
     for (std::size_t i = 0; i < boundary.size() && !output.empty(); ++i) {
         const Point a = boundary[i];
         const Point b = boundary[(i + 1) % boundary.size()];
@@ -45,10 +45,11 @@ std::vector<Point> clip(const std::vector<Point>& subject, const std::vector<Poi
 
             if (previousInside != currentInside) {
                 const long double t = previousDistance / (previousDistance - currentDistance);
-                output.push_back({
-                    static_cast<double>(previous.x + t * (static_cast<long double>(current.x) - previous.x)),
-                    static_cast<double>(previous.y + t * (static_cast<long double>(current.y) - previous.y))
-                });
+                output.push_back(
+                    {static_cast<double>(previous.x +
+                                         t * (static_cast<long double>(current.x) - previous.x)),
+                     static_cast<double>(previous.y +
+                                         t * (static_cast<long double>(current.y) - previous.y))});
             }
             if (currentInside) {
                 output.push_back(current);
@@ -77,7 +78,8 @@ std::vector<Point> convexHull(std::vector<Point> points) {
     std::vector<Point> hull;
     hull.reserve(points.size() * 2);
     const auto append = [&](const Point& point, std::size_t start) {
-        while (hull.size() >= start + 2 && cross(hull[hull.size() - 2], hull.back(), point) <= edgeTolerance(hull[hull.size() - 2], hull.back())) {
+        while (hull.size() >= start + 2 && cross(hull[hull.size() - 2], hull.back(), point) <=
+                                               edgeTolerance(hull[hull.size() - 2], hull.back())) {
             hull.pop_back();
         }
         hull.push_back(point);
@@ -107,7 +109,7 @@ Polygon intersectPolygons(const std::vector<Polygon>& polygons) {
     }
     auto result = std::move(hulls.front());
     for (std::size_t i = 1; i < hulls.size(); ++i) {
-        result = clip(result, hulls[i]);
+        result = clip(std::move(result), hulls[i]);
         if (result.size() < 3) {
             return {};
         }

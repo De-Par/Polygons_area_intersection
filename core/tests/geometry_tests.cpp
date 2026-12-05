@@ -32,14 +32,13 @@ Polygon rectangle(double x1, double y1, double x2, double y2) {
     return Polygon({{x1, y1}, {x2, y1}, {x2, y2}, {x1, y2}});
 }
 
-void invalidInput(const std::function<void()>& action) {
-    bool thrown = false;
+template <typename Action> void invalidInput(Action action) {
     try {
         action();
     } catch (const std::invalid_argument&) {
-        thrown = true;
+        return;
     }
-    require(thrown, "Nonfinite coordinates must be rejected");
+    throw std::runtime_error("Nonfinite coordinates must be rejected");
 }
 
 } // namespace
@@ -142,11 +141,14 @@ int main() {
          [] {
              const std::vector<Polygon> input{Polygon(rectangle(0, 0, 5, 5).points(), "first"),
                                               rectangle(1, 1, 6, 6), rectangle(2, 2, 4, 4)};
-             const auto before = input.front().points();
+             const auto before = input;
              near(intersectPolygons(input).area(), 4);
-             require(input.size() == 3 && input.front().points() == before &&
-                         input.front().name() == "first",
-                     "Inputs must remain unchanged");
+             require(input.size() == before.size(), "Operand count must remain unchanged");
+             for (std::size_t i = 0; i < input.size(); ++i) {
+                 require(input[i].points() == before[i].points() &&
+                             input[i].name() == before[i].name(),
+                         "Every operand must remain unchanged");
+             }
          }},
         {"four-triangle demo",
          [] {

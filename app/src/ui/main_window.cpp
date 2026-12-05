@@ -200,7 +200,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             plotHint_->setText(instruction.arg(count) + tr("\nBackspace: undo · Escape: cancel"));
         }
     });
-    connect(canvas_, &PolygonCanvas::polygonCreated, this, [this](Polygon polygon) {
+    connect(canvas_, &PolygonCanvas::polygonCreated, this, [this](const Polygon& polygon) {
         model_->addPolygon(
             Polygon(polygon.points(), tr("Polygon %1").arg(model_->rowCount() + 1).toStdString()));
         polygonList_->selectionModel()->clear();
@@ -316,10 +316,9 @@ void MainWindow::refreshScene() {
             {std::move(hull), polygonColor(static_cast<std::size_t>(row)), row, source});
     }
     Polygon intersection = intersectPolygons(shapes);
-    areaValue_->setText(shapes.empty() ? QString::fromUtf8("—")
-                                       : QString::number(intersection.area(), 'g', 12));
-    areaValue_->setToolTip(shapes.empty() ? QString()
-                                          : QString::number(intersection.area(), 'g', 17));
+    const double area = intersection.area();
+    areaValue_->setText(shapes.empty() ? QString::fromUtf8("—") : QString::number(area, 'g', 12));
+    areaValue_->setToolTip(shapes.empty() ? QString() : QString::number(area, 'g', 17));
     if (shapes.empty()) {
         scopeLabel_->setText(tr("Add a polygon to begin"));
     } else {

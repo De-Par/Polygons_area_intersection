@@ -57,10 +57,9 @@ class CoordinateDelegate final : public QStyledItemDelegate {
 
 PolygonDialog::PolygonDialog(const Polygon& polygon, QWidget* parent)
     : QDialog(parent), nameEdit_(new QLineEdit(this)), pointTable_(new CoordinateTable(this)),
-      errorLabel_(new QLabel(this)), removeButton_(new QPushButton(tr("Remove points"), this)) {
+      errorLabel_(new QLabel(this)) {
     setWindowTitle(polygon.empty() ? tr("Add polygon") : tr("Edit polygon"));
     setMinimumSize(440, 430);
-    resize(500, 540);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(24, 24, 24, 24);
@@ -97,13 +96,14 @@ PolygonDialog::PolygonDialog(const Polygon& polygon, QWidget* parent)
 
     auto* actions = new QHBoxLayout;
     auto* addButton = new QPushButton(tr("Add point"), this);
+    auto* removeButton = new QPushButton(tr("Remove points"), this);
     addButton->setObjectName("addPointButton");
     addButton->setAutoDefault(false);
-    removeButton_->setObjectName("removePointsButton");
-    removeButton_->setAutoDefault(false);
-    removeButton_->setEnabled(false);
+    removeButton->setObjectName("removePointsButton");
+    removeButton->setAutoDefault(false);
+    removeButton->setEnabled(false);
     actions->addWidget(addButton);
-    actions->addWidget(removeButton_);
+    actions->addWidget(removeButton);
     actions->addStretch();
     layout->addLayout(actions);
 
@@ -119,10 +119,11 @@ PolygonDialog::PolygonDialog(const Polygon& polygon, QWidget* parent)
     connect(buttons, &QDialogButtonBox::accepted, this, &PolygonDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &PolygonDialog::reject);
     connect(addButton, &QPushButton::clicked, this, [this] { addPoint(); });
-    connect(removeButton_, &QPushButton::clicked, this, &PolygonDialog::removeSelectedPoints);
-    connect(pointTable_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
-        removeButton_->setEnabled(!pointTable_->selectionModel()->selectedRows().isEmpty());
-    });
+    connect(removeButton, &QPushButton::clicked, this, &PolygonDialog::removeSelectedPoints);
+    connect(pointTable_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
+            [this, removeButton] {
+                removeButton->setEnabled(!pointTable_->selectionModel()->selectedRows().isEmpty());
+            });
     connect(pointTable_, &QTableWidget::itemChanged, errorLabel_, &QWidget::hide);
 
     if (polygon.empty()) {

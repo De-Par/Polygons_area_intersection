@@ -14,6 +14,8 @@
 using namespace polygons;
 using namespace polygons::ui;
 using polygons::tests::chooseCreation;
+using polygons::tests::polygonModel;
+using polygons::tests::showWidget;
 
 namespace {
 
@@ -64,8 +66,7 @@ class LayoutTests final : public QObject {
         MainWindow window;
         window.resize(size);
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
-        window.show();
-        QApplication::processEvents();
+        showWidget(window);
         verifyText(window);
         chooseCreation(window, "drawPolygonAction");
         QApplication::processEvents();
@@ -90,12 +91,11 @@ class LayoutTests final : public QObject {
         MainWindow window;
         window.resize(840, 640);
         auto* list = window.findChild<QListView*>("polygonList");
-        auto* stored = qobject_cast<PolygonListModel*>(list->model());
+        auto* stored = polygonModel(window);
         const Polygon large({{-1e9, -1e9}, {1e9, -1e9}, {1e9, 1e9}, {-1e9, 1e9}},
                             std::string(80, 'W'));
         stored->addPolygon(large);
-        window.show();
-        QApplication::processEvents();
+        showWidget(window);
         verifyText(window);
         QVERIFY(list->visualRect(stored->index(0)).height() > list->fontMetrics().height() * 3);
         const QString screenshot = qEnvironmentVariable("POLYGONS_LAYOUT_SCREENSHOT_PREFIX");
@@ -103,8 +103,7 @@ class LayoutTests final : public QObject {
             QVERIFY(window.grab().save(screenshot + "-long-name.png"));
         }
         PolygonDialog dialog(Polygon({{-1.2345678901234567, 0}, {4, 0}, {0, 4}}, "Precision"));
-        dialog.show();
-        QApplication::processEvents();
+        showWidget(dialog);
         verifyText(dialog);
         auto* table = dialog.findChild<QTableWidget*>("pointTable");
         QVERIFY(table->columnWidth(0) >=

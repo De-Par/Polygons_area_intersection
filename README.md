@@ -11,7 +11,7 @@ A Qt desktop app and standalone C++ library for convex hull intersections.
 [![Qt 6.2+](https://img.shields.io/badge/Qt-6.2%2B-087b61?logo=qt&logoColor=white)](app/)
 [![CMake 3.21+](https://img.shields.io/badge/CMake-3.21%2B-56657e?logo=cmake&logoColor=white)](CMakePresets.json)
 
-[Quick start](#quick-start) · [Controls](#controls) · [JSON input](#json-input) · [Library](#library)
+[Quick start](#quick-start) · [Controls](#controls) · [JSON input](#json-input) · [Library](#library) · [CI](#ci)
 
 ![Polygons application](docs/images/application.png)
 
@@ -38,7 +38,7 @@ Qt not found? Configure with `cmake --preset debug -DCMAKE_PREFIX_PATH=/path/to/
 | Windows | `.\build\debug\Polygons.exe` |
 
 Use `release` for an optimized app without tests, `core` for the library without Qt,
-or `sanitizers` for core tests with ASan/UBSan on GCC or Clang.
+or `sanitizers` for the full app and tests with ASan (+ UBSan on GCC/Clang).
 Replace `debug` in the commands above; `release` has no test preset.
 
 ## Controls
@@ -117,10 +117,58 @@ cmake --build build/app-standalone
 ```
 
 Install both modules with `cmake --install build/release --prefix /your/install/path`;
-deploy Qt runtime libraries separately.
+add `-DPOLYGONS_DEPLOY_QT=ON` when configuring to bundle Qt runtime libraries (Qt 6.5+).
 
 </details>
 
 Tests cover analytical and randomized geometry, JSON limits and atomic imports,
 model signals, mouse editing, cancellation, rendering and layout. Qt tests run offscreen.
-CI checks Linux Debug/Release and core sanitizers.
+
+## CI
+
+Three independent pipelines run in parallel on **Linux x64**, **macOS ARM64** and **Windows x64**:
+
+```mermaid
+flowchart LR
+    subgraph linux[Linux x64]
+        lc[core] --> ld[desktop] --> lt[utests] --> ls[san] --> la[artifacts]
+    end
+    subgraph macos[macOS ARM64]
+        mc[core] --> md[desktop] --> mt[utests] --> ms[san] --> ma[artifacts]
+    end
+    subgraph windows[Windows x64]
+        wc[core] --> wd[desktop] --> wt[utests] --> ws[san] --> wa[artifacts]
+    end
+```
+
+Each OS has its own chain of top-level jobs in [`ci.yml`](.github/workflows/ci.yml),
+so the Actions graph exposes stage dependencies.
+Core and desktop build in **Debug / Release**. Desktop consumes the installed core package;
+tests run from the resulting artifacts. Qt is pinned to **6.8.3** and cached.
+After both configurations' tests pass, sanitizers rebuild the core, desktop and all tests
+in **RelWithDebInfo**: **ASan + UBSan** on Linux/macOS, **ASan** on Windows.
+All six test suites and an app startup check run under sanitizers before final packaging.
+
+Download outputs from a [workflow run](https://github.com/De-Par/Polygons_area_intersection/actions/workflows/ci.yml) → **Artifacts**:
+
+| Artifact | Contents | Kept for |
+| --- | --- | --- |
+| `Polygons-{platform}-attempt-{n}` | All outputs grouped under the platform directory | 30 days |
+| `ci-{platform}-core-*`, `ci-{platform}-desktop-*`, `ci-{platform}-package` | Intermediate packages | 7 days |
+| `ci-{platform}-tests-*`, `ci-{platform}-sanitizers` | JUnit reports and CTest logs, including failures | 14 days |
+
+After successful packaging, intermediate artifacts are merged and removed, leaving one artifact
+per OS and run attempt. Failed runs keep intermediates for diagnosis and retries.
+
+```text
+linux-x64/
+├── package/               # Release app + SDK archive and SHA256SUMS
+├── core/{Debug,Release}/  # Core packages and tests
+├── desktop/{Debug,Release}/
+├── tests/{Debug,Release}/ # JUnit and CTest logs
+└── sanitizers/
+```
+
+Platforms: `linux-x64`, `macos-arm64`, `windows-x64`.
+Windows release packages use ZIP; Linux/macOS use tar.gz. Inside the release package,
+the core SDK is in `core/`; the app is in `bin/` or `Polygons.app` on macOS.

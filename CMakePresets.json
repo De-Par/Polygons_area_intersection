@@ -38,10 +38,11 @@
         },
         {
             "name": "sanitizers",
-            "displayName": "Core · ASan and UBSan",
-            "inherits": "core",
+            "displayName": "Desktop · Sanitizers",
+            "inherits": "debug",
             "binaryDir": "${sourceDir}/build/sanitizers",
             "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
                 "POLYGONS_ENABLE_SANITIZERS": "ON"
             }
         }

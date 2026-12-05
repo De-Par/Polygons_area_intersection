@@ -25,6 +25,7 @@
 using namespace polygons;
 using namespace polygons::io;
 using namespace polygons::ui;
+using polygons::tests::polygonModel;
 
 namespace {
 
@@ -46,10 +47,6 @@ QString rejection(const QByteArray& json) {
 bool save(const QString& filename, const QByteArray& content) {
     QFile file(filename);
     return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
-}
-
-PolygonListModel* model(MainWindow& window) {
-    return qobject_cast<PolygonListModel*>(window.findChild<QListView*>("polygonList")->model());
 }
 
 } // namespace
@@ -122,6 +119,11 @@ class DocumentTests final : public QObject {
             << document(R"({"points":[[0,0],[4,0]]})") << QString("$.polygons[0].points");
         QTest::newRow("point-object")
             << document(R"({"points":[{"x":0,"y":0}]})") << QString("$.polygons[0].points[0]");
+        for (const QByteArray& value : {QByteArray("null"), QByteArray("0"), QByteArray("true"),
+                                        QByteArray("\"point\""), QByteArray("[]")}) {
+            QTest::newRow(qPrintable("point-" + QString::fromUtf8(value)))
+                << document("{\"points\":[" + value + "]}") << QString("$.polygons[0].points[0]");
+        }
         QTest::newRow("short-pair")
             << document(R"({"points":[[0]]})") << QString("$.polygons[0].points[0]");
         QTest::newRow("long-pair")
@@ -134,6 +136,8 @@ class DocumentTests final : public QObject {
                                      << QString("$.polygons[0].points[0][0]");
         QTest::newRow("number-object") << document(R"({"points":[[0,{}],[4,0],[0,4]]})")
                                        << QString("$.polygons[0].points[0][1]");
+        QTest::newRow("number-array") << document(R"({"points":[[[],0],[4,0],[0,4]]})")
+                                      << QString("$.polygons[0].points[0][0]");
         QTest::newRow("range") << document(R"({"points":[[1000000001,0],[4,0],[0,4]]})")
                                << QString("$.polygons[0].points[0][0]");
         QTest::newRow("negative-range") << document(R"({"points":[[0,-1000000001],[4,0],[0,4]]})")
@@ -246,7 +250,7 @@ class DocumentTests final : public QObject {
             document(
                 R"({"name":"First","points":[[1,1],[3,1],[1,3]]},{"name":"Second","points":[[1,1],[2,1],[1,2]]})")));
         MainWindow window;
-        auto* stored = model(window);
+        auto* stored = polygonModel(window);
         QAbstractItemModelTester tester(stored,
                                         QAbstractItemModelTester::FailureReportingMode::QtTest);
         stored->addPolygon(Polygon({{0, 0}, {4, 0}, {4, 4}, {0, 4}}, "Existing"));
@@ -272,7 +276,7 @@ class DocumentTests final : public QObject {
         const QString filename = directory.filePath("invalid.json");
         QVERIFY(save(filename, document(triangle + R"(,{"points":[[0,0],[0,0],[0,0]]})")));
         MainWindow window;
-        auto* stored = model(window);
+        auto* stored = polygonModel(window);
         stored->addPolygon(Polygon({{0, 0}, {4, 0}, {0, 4}}, "Existing"));
         auto* list = window.findChild<QListView*>("polygonList");
         list->selectionModel()->select(stored->index(0), QItemSelectionModel::Select);
@@ -319,7 +323,7 @@ class DocumentTests final : public QObject {
         });
         window.findChild<QPushButton*>("importButton")->click();
         QVERIFY(pickerSeen);
-        QCOMPARE(model(window)->rowCount(), 1);
+        QCOMPARE(polygonModel(window)->rowCount(), 1);
         bool cancellationSeen = false;
         QTimer::singleShot(0, &window, [&] {
             auto* picker = window.findChild<QFileDialog*>();
@@ -329,7 +333,7 @@ class DocumentTests final : public QObject {
         });
         window.findChild<QPushButton*>("importButton")->click();
         QVERIFY(cancellationSeen);
-        QCOMPARE(model(window)->rowCount(), 1);
+        QCOMPARE(polygonModel(window)->rowCount(), 1);
     }
 };
 

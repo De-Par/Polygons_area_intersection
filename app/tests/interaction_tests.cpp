@@ -19,6 +19,8 @@
 using namespace polygons;
 using namespace polygons::ui;
 using polygons::tests::chooseCreation;
+using polygons::tests::polygonModel;
+using polygons::tests::showWidget;
 
 namespace {
 
@@ -50,15 +52,6 @@ void click(PolygonCanvas& canvas, const Point& point) {
 
 bool near(const Point& actual, const Point& expected) {
     return std::abs(actual.x - expected.x) < 1e-8 && std::abs(actual.y - expected.y) < 1e-8;
-}
-
-PolygonListModel* model(MainWindow& window) {
-    return qobject_cast<PolygonListModel*>(window.findChild<QListView*>("polygonList")->model());
-}
-
-void show(QWidget& widget) {
-    widget.show();
-    QApplication::processEvents();
 }
 
 const Polygon square({{0, 0}, {4, 0}, {4, 4}, {0, 4}}, "Square");
@@ -103,28 +96,50 @@ class InteractionTests final : public QObject {
 
     void focusLossRestoresDragAndReleaseKeepsOriginal() {
         MainWindow window;
-        model(window)->addPolygon(square);
-        show(window);
+        polygonModel(window)->addPolygon(square);
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         const QPointF start = canvas->toCanvas({0, 0});
         const QPointF target = canvas->toCanvas({-1, -1});
         press(*canvas, start);
         move(*canvas, target);
         QVERIFY(canvas->isDragging());
-        QVERIFY(model(window)->polygonAt(0).points() != square.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() != square.points());
         QFocusEvent event(QEvent::FocusOut, Qt::OtherFocusReason);
         QApplication::sendEvent(canvas, &event);
         QVERIFY(!canvas->isDragging());
-        QVERIFY(model(window)->polygonAt(0).points() == square.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == square.points());
         QCOMPARE(canvas->toCanvas({0, 0}), start);
         release(*canvas, target);
-        QVERIFY(model(window)->polygonAt(0).points() == square.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == square.points());
         QCOMPARE(window.findChild<QLabel*>("areaValue")->text().toDouble(), 16.0);
+    }
+
+    void sceneChangesAndFitKeepDraftViewportLocked() {
+        PolygonCanvas canvas;
+        canvas.resize(640, 480);
+        canvas.setScene({{square, polygonColor(0)}}, {});
+        showWidget(canvas);
+        const QPointF origin = canvas.toCanvas({0, 0});
+        const QPointF vertex = canvas.toCanvas({4, 4});
+        canvas.beginDrawing(polygonColor(1));
+        click(canvas, {1, 1});
+        const Polygon distant({{100, 100}, {104, 100}, {100, 104}});
+        canvas.setScene({{distant, polygonColor(0)}}, {});
+        canvas.fitScene();
+        QCOMPARE(canvas.toCanvas({0, 0}), origin);
+        QCOMPARE(canvas.toCanvas({4, 4}), vertex);
+        QCOMPARE(canvas.draftPointCount(), 1);
+        QVERIFY(canvas.isDrawing());
+        canvas.cancelInteraction();
+        canvas.fitScene();
+        QVERIFY(canvas.toCanvas({0, 0}) != origin);
+        QCOMPARE(canvas.draftPointCount(), 0);
     }
 
     void createsPolygonOnCanvasAndPreservesClickOrder() {
         MainWindow window;
-        show(window);
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         auto* finish = window.findChild<QPushButton*>("finishButton");
         const QRect canvasBounds = canvas->geometry();
@@ -142,7 +157,7 @@ class InteractionTests final : public QObject {
             click(*canvas, point);
         }
         QCOMPARE(canvas->draftPointCount(), 4);
-        QCOMPARE(model(window)->rowCount(), 0); // Drafts do not change stored data
+        QCOMPARE(polygonModel(window)->rowCount(), 0); // Drafts do not change stored data
         QVERIFY(finish->isEnabled());
         const QString screenshot = qEnvironmentVariable("POLYGONS_SCREENSHOT_PATH");
         if (!screenshot.isEmpty()) {
@@ -150,8 +165,8 @@ class InteractionTests final : public QObject {
         }
         QTest::mouseClick(finish, Qt::LeftButton);
         QVERIFY(!canvas->isDrawing());
-        QCOMPARE(model(window)->rowCount(), 1);
-        const Polygon& created = model(window)->polygonAt(0);
+        QCOMPARE(polygonModel(window)->rowCount(), 1);
+        const Polygon& created = polygonModel(window)->polygonAt(0);
         QCOMPARE(created.name(), std::string("Polygon 1"));
         QCOMPARE(created.points().size(), points.size());
         for (std::size_t i = 0; i < points.size(); ++i) {
@@ -165,7 +180,7 @@ class InteractionTests final : public QObject {
 
     void validatesDraftAndSupportsUndoAndCancellation() {
         MainWindow window;
-        show(window);
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         auto* finish = window.findChild<QPushButton*>("finishButton");
         chooseCreation(window, "drawPolygonAction");
@@ -175,7 +190,7 @@ class InteractionTests final : public QObject {
         QVERIFY(!finish->isEnabled());
         QTest::keyClick(canvas, Qt::Key_Return);
         QVERIFY(canvas->isDrawing());
-        QCOMPARE(model(window)->rowCount(), 0);
+        QCOMPARE(polygonModel(window)->rowCount(), 0);
         QTest::keyClick(canvas, Qt::Key_Backspace);
         QCOMPARE(canvas->draftPointCount(), 2);
         click(*canvas, {0, 4});
@@ -186,27 +201,27 @@ class InteractionTests final : public QObject {
         window.findChild<QPushButton*>("cancelDrawingButton")->click();
         QVERIFY(!canvas->isDrawing());
         QCOMPARE(canvas->draftPointCount(), 0);
-        QCOMPARE(model(window)->rowCount(), 0);
+        QCOMPARE(polygonModel(window)->rowCount(), 0);
 
         chooseCreation(window, "drawPolygonAction");
         click(*canvas, {-3, -3});
         click(*canvas, {3, -3});
         click(*canvas, {0, 3});
         QTest::keyClick(canvas, Qt::Key_Return);
-        QCOMPARE(model(window)->rowCount(), 1);
-        const auto original = model(window)->polygonAt(0).points();
+        QCOMPARE(polygonModel(window)->rowCount(), 1);
+        const auto original = polygonModel(window)->polygonAt(0).points();
         chooseCreation(window, "drawPolygonAction");
         click(*canvas, {0, 0});
         QTest::keyClick(canvas, Qt::Key_Escape);
         QVERIFY(!canvas->isDrawing());
-        QCOMPARE(model(window)->rowCount(), 1);
-        QVERIFY(model(window)->polygonAt(0).points() == original);
+        QCOMPARE(polygonModel(window)->rowCount(), 1);
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == original);
     }
 
     void finishesByClosingClickOrDoubleClick() {
         PolygonCanvas canvas;
         canvas.resize(640, 480);
-        show(canvas);
+        showWidget(canvas);
         QSignalSpy created(&canvas, &PolygonCanvas::polygonCreated);
         canvas.beginDrawing(polygonColor(0));
         click(canvas, {-4, -4});
@@ -231,7 +246,7 @@ class InteractionTests final : public QObject {
     void ignoresClicksOutsidePlotAndDuplicateDraftPoints() {
         PolygonCanvas canvas;
         canvas.resize(640, 480);
-        show(canvas);
+        showWidget(canvas);
         canvas.beginDrawing(polygonColor(0));
         QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
         QCOMPARE(canvas.draftPointCount(), 0);
@@ -253,8 +268,8 @@ class InteractionTests final : public QObject {
     void movesSourceVertexAndCoincidentEntriesWithoutJumping() {
         MainWindow window;
         const Polygon original({{4, 4}, {0, 0}, {4, 0}, {0, 4}, {0, 0}, {2, 2}}, "Ordered");
-        model(window)->addPolygon(original);
-        show(window);
+        polygonModel(window)->addPolygon(original);
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         const QPointF origin = canvas->toCanvas({0, 0});
         const QPointF offset(2, -1); // Grab near the handle, not exactly at its center
@@ -263,11 +278,11 @@ class InteractionTests final : public QObject {
         QVERIFY(canvas->isDragging());
         move(*canvas, target);
         QCOMPARE(canvas->toCanvas({0, 0}), origin); // Model refresh keeps the viewport fixed
-        const auto edited = model(window)->polygonAt(0).points();
+        const auto edited = polygonModel(window)->polygonAt(0).points();
         for (std::size_t i = 0; i < edited.size(); ++i) {
             QVERIFY(near(edited[i], i == 1 || i == 4 ? Point{-1, -1} : original.points()[i]));
         }
-        QCOMPARE(model(window)->polygonAt(0).name(), original.name());
+        QCOMPARE(polygonModel(window)->polygonAt(0).name(), original.name());
         QVERIFY(std::abs(window.findChild<QLabel*>("areaValue")->text().toDouble() - 20.0) < 1e-8);
         release(*canvas, target);
         QVERIFY(!canvas->isDragging());
@@ -276,13 +291,14 @@ class InteractionTests final : public QObject {
 
     void movesInteriorPointIntoNewHull() {
         MainWindow window;
-        model(window)->addPolygon(Polygon({{0, 0}, {4, 0}, {4, 4}, {0, 4}, {2, 2}}, "Interior"));
-        show(window);
+        polygonModel(window)->addPolygon(
+            Polygon({{0, 0}, {4, 0}, {4, 4}, {0, 4}, {2, 2}}, "Interior"));
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         const QPointF target = canvas->toCanvas({5, 2});
         press(*canvas, canvas->toCanvas({2, 2}));
         move(*canvas, target);
-        QVERIFY(near(model(window)->polygonAt(0).points()[4], {5, 2}));
+        QVERIFY(near(polygonModel(window)->polygonAt(0).points()[4], {5, 2}));
         QVERIFY(std::abs(window.findChild<QLabel*>("areaValue")->text().toDouble() - 18.0) < 1e-8);
         release(*canvas, target);
         window.findChild<QPushButton*>("fitButton")->click();
@@ -291,10 +307,10 @@ class InteractionTests final : public QObject {
 
     void translatesShapeAndUpdatesSharedAreaDuringDrag() {
         MainWindow window;
-        model(window)->addPolygon(square);
+        polygonModel(window)->addPolygon(square);
         const Polygon moving({{2, 0}, {6, 0}, {6, 4}, {2, 4}}, "Moving");
-        model(window)->addPolygon(moving);
-        show(window);
+        polygonModel(window)->addPolygon(moving);
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         auto* area = window.findChild<QLabel*>("areaValue");
         QCOMPARE(area->text().toDouble(), 8.0);
@@ -302,13 +318,15 @@ class InteractionTests final : public QObject {
         const QPointF target = canvas->toCanvas({6, 2});
         press(*canvas, start);
         move(*canvas, target);
-        QVERIFY(model(window)->polygonAt(0).points() == square.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == square.points());
         for (std::size_t i = 0; i < moving.points().size(); ++i) {
             const Point expected{moving.points()[i].x + 1.0, moving.points()[i].y};
-            QVERIFY(near(model(window)->polygonAt(1).points()[i], expected));
+            QVERIFY(near(polygonModel(window)->polygonAt(1).points()[i], expected));
         }
-        QCOMPARE(model(window)->polygonAt(1).name(), moving.name());
+        QCOMPARE(polygonModel(window)->polygonAt(1).name(), moving.name());
         QVERIFY(std::abs(area->text().toDouble() - 4.0) < 1e-8);
+        QCOMPARE(canvas->toCanvas({5, 2}), start);
+        canvas->fitScene();
         QCOMPARE(canvas->toCanvas({5, 2}), start);
         release(*canvas, target);
         QCOMPARE(canvas->toCanvas({5, 2}), start);
@@ -318,23 +336,23 @@ class InteractionTests final : public QObject {
 
     void escapeRestoresGeometryAndKeepsSelection() {
         MainWindow window;
-        model(window)->addPolygon(square);
-        show(window);
+        polygonModel(window)->addPolygon(square);
+        showWidget(window);
         auto* list = window.findChild<QListView*>("polygonList");
-        list->selectionModel()->select(model(window)->index(0), QItemSelectionModel::Select);
+        list->selectionModel()->select(polygonModel(window)->index(0), QItemSelectionModel::Select);
         auto* canvas = window.findChild<PolygonCanvas*>();
         const QPointF origin = canvas->toCanvas({0, 0});
         const QPointF target = canvas->toCanvas({-2, 0});
         press(*canvas, origin);
         move(*canvas, target);
-        QVERIFY(model(window)->polygonAt(0).points() != square.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() != square.points());
         QTest::keyClick(canvas, Qt::Key_Escape);
         QVERIFY(!canvas->isDragging());
-        QVERIFY(model(window)->polygonAt(0).points() == square.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == square.points());
         QCOMPARE(window.findChild<QLabel*>("areaValue")->text().toDouble(), 16.0);
         QCOMPARE(list->selectionModel()->selectedRows().size(), 1);
         release(*canvas, target);
-        QVERIFY(model(window)->polygonAt(0).points() == square.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == square.points());
         QTest::keyClick(canvas, Qt::Key_Escape);
         QVERIFY(list->selectionModel()->selectedRows().isEmpty());
     }
@@ -342,16 +360,16 @@ class InteractionTests final : public QObject {
     void rejectsDegenerateVertexMoveAndContinuesDragging() {
         MainWindow window;
         const Polygon triangle({{0, 0}, {4, 0}, {0, 4}}, "Triangle");
-        model(window)->addPolygon(triangle);
-        show(window);
+        polygonModel(window)->addPolygon(triangle);
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         press(*canvas, canvas->toCanvas({0, 4}));
         move(*canvas, canvas->toCanvas({2, 0}));
         QVERIFY(canvas->isDragging());
-        QVERIFY(model(window)->polygonAt(0).points() == triangle.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == triangle.points());
         const QPointF valid = canvas->toCanvas({1, 3});
         move(*canvas, valid);
-        QVERIFY(near(model(window)->polygonAt(0).points()[2], {1, 3}));
+        QVERIFY(near(polygonModel(window)->polygonAt(0).points()[2], {1, 3}));
         release(*canvas, valid);
         QVERIFY(std::abs(window.findChild<QLabel*>("areaValue")->text().toDouble() - 6.0) < 1e-8);
     }
@@ -359,14 +377,14 @@ class InteractionTests final : public QObject {
     void rejectsOutOfRangeMovesAndDraftPoints() {
         MainWindow window;
         const Polygon large({{-1e9, -1e9}, {1e9, -1e9}, {1e9, 1e9}, {-1e9, 1e9}}, "Large");
-        model(window)->addPolygon(large);
-        show(window);
+        polygonModel(window)->addPolygon(large);
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         press(*canvas, canvas->toCanvas({1e9, 1e9}));
         const QPointF target = canvas->toCanvas({1.01e9, 1e9});
         move(*canvas, target);
         release(*canvas, target);
-        QVERIFY(model(window)->polygonAt(0).points() == large.points());
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == large.points());
         chooseCreation(window, "drawPolygonAction");
         click(*canvas, {1.01e9, 0});
         QCOMPARE(canvas->draftPointCount(), 0);
@@ -377,35 +395,35 @@ class InteractionTests final : public QObject {
 
     void onlyVisibleShapesAreEditableAndTopShapeWins() {
         MainWindow window;
-        model(window)->addPolygon(square);
-        model(window)->addPolygon(Polygon(square.points(), "Top"));
-        show(window);
+        polygonModel(window)->addPolygon(square);
+        polygonModel(window)->addPolygon(Polygon(square.points(), "Top"));
+        showWidget(window);
         auto* canvas = window.findChild<PolygonCanvas*>();
         QPointF target = canvas->toCanvas({3, 2});
         press(*canvas, canvas->toCanvas({2, 2}));
         move(*canvas, target);
         release(*canvas, target);
-        QVERIFY(model(window)->polygonAt(0).points() == square.points());
-        QVERIFY(near(model(window)->polygonAt(1).points()[0], {1, 0}));
+        QVERIFY(polygonModel(window)->polygonAt(0).points() == square.points());
+        QVERIFY(near(polygonModel(window)->polygonAt(1).points()[0], {1, 0}));
 
         auto* list = window.findChild<QListView*>("polygonList");
-        list->selectionModel()->select(model(window)->index(0),
+        list->selectionModel()->select(polygonModel(window)->index(0),
                                        QItemSelectionModel::ClearAndSelect);
-        const auto hiddenPoints = model(window)->polygonAt(1).points();
+        const auto hiddenPoints = polygonModel(window)->polygonAt(1).points();
         target = canvas->toCanvas({3, 2});
         press(*canvas, canvas->toCanvas({2, 2}));
         move(*canvas, target);
         release(*canvas, target);
-        QVERIFY(near(model(window)->polygonAt(0).points()[0], {1, 0}));
-        QVERIFY(model(window)->polygonAt(1).points() == hiddenPoints);
+        QVERIFY(near(polygonModel(window)->polygonAt(0).points()[0], {1, 0}));
+        QVERIFY(polygonModel(window)->polygonAt(1).points() == hiddenPoints);
     }
 
     void addingToSubsetShowsNewPolygon() {
         MainWindow window;
-        model(window)->addPolygon(square);
-        show(window);
+        polygonModel(window)->addPolygon(square);
+        showWidget(window);
         auto* list = window.findChild<QListView*>("polygonList");
-        list->selectionModel()->select(model(window)->index(0),
+        list->selectionModel()->select(polygonModel(window)->index(0),
                                        QItemSelectionModel::ClearAndSelect);
         chooseCreation(window, "drawPolygonAction");
         auto* canvas = window.findChild<PolygonCanvas*>();
@@ -413,7 +431,7 @@ class InteractionTests final : public QObject {
         click(*canvas, {3, 1});
         click(*canvas, {1, 3});
         QTest::keyClick(canvas, Qt::Key_Return);
-        QCOMPARE(model(window)->rowCount(), 2);
+        QCOMPARE(polygonModel(window)->rowCount(), 2);
         QVERIFY(list->selectionModel()->selectedRows().isEmpty());
         QVERIFY(std::abs(window.findChild<QLabel*>("areaValue")->text().toDouble() - 2.0) < 1e-8);
     }

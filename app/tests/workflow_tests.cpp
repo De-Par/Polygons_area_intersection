@@ -4,7 +4,6 @@
 #include "ui/polygon_dialog.hpp"
 #include "ui/polygon_list_model.hpp"
 
-#include <QApplication>
 #include <QLabel>
 #include <QListView>
 #include <QMenu>
@@ -16,6 +15,7 @@
 
 using namespace polygons;
 using namespace polygons::ui;
+using polygons::tests::showWidget;
 
 namespace {
 
@@ -23,11 +23,6 @@ void clickRow(QListView& list, int row, Qt::KeyboardModifiers modifiers = Qt::No
     const QModelIndex index = list.model()->index(row, 0);
     list.scrollTo(index);
     QTest::mouseClick(list.viewport(), Qt::LeftButton, modifiers, list.visualRect(index).center());
-}
-
-void show(MainWindow& window) {
-    window.show();
-    QApplication::processEvents();
 }
 
 } // namespace
@@ -39,7 +34,7 @@ class WorkflowTests final : public QObject {
     void repeatedClickRestoresWholeSceneAndArea() {
         MainWindow window;
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
-        show(window);
+        showWidget(window);
         auto* list = window.findChild<QListView*>("polygonList");
         auto* area = window.findChild<QLabel*>("areaValue");
         auto* canvas = window.findChild<PolygonCanvas*>();
@@ -64,7 +59,7 @@ class WorkflowTests final : public QObject {
     void groupModifiersWorkAndPlainRepeatClearsGroup() {
         MainWindow window;
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
-        show(window);
+        showWidget(window);
         auto* list = window.findChild<QListView*>("polygonList");
         clickRow(*list, 0);
         clickRow(*list, 1, Qt::ControlModifier);
@@ -86,7 +81,7 @@ class WorkflowTests final : public QObject {
     void emptySpaceAlsoClearsFocus() {
         MainWindow window;
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
-        show(window);
+        showWidget(window);
         auto* list = window.findChild<QListView*>("polygonList");
         clickRow(*list, 0);
         const QPoint blank(list->viewport()->width() / 2, list->viewport()->height() - 5);
@@ -101,7 +96,7 @@ class WorkflowTests final : public QObject {
     void doubleClickTogglesSelectionWithoutOpeningEditor() {
         MainWindow window;
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
-        show(window);
+        showWidget(window);
         auto* list = window.findChild<QListView*>("polygonList");
         clickRow(*list, 0);
         const QPoint position = list->visualRect(list->model()->index(0, 0)).center();
@@ -114,7 +109,7 @@ class WorkflowTests final : public QObject {
     void dismissingCreationMenuKeepsSessionAndFocus() {
         MainWindow window;
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
-        show(window);
+        showWidget(window);
         auto* list = window.findChild<QListView*>("polygonList");
         clickRow(*list, 0);
         auto* button = window.findChild<QPushButton*>("addButton");

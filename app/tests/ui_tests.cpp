@@ -25,6 +25,7 @@
 using namespace polygons;
 using namespace polygons::ui;
 using polygons::tests::chooseCreation;
+using polygons::tests::polygonModel;
 
 namespace {
 
@@ -260,12 +261,16 @@ class UiTests final : public QObject {
         auto* table = dialog.findChild<QTableWidget*>("pointTable");
         auto* selection = table->selectionModel();
         selection->clearSelection();
+        auto* remove = dialog.findChild<QPushButton*>("removePointsButton");
+        QVERIFY(!remove->isEnabled());
         selection->select(table->model()->index(1, 0),
                           QItemSelectionModel::Select | QItemSelectionModel::Rows);
         selection->select(table->model()->index(3, 0),
                           QItemSelectionModel::Select | QItemSelectionModel::Rows);
-        dialog.findChild<QPushButton*>("removePointsButton")->click();
+        QVERIFY(remove->isEnabled());
+        remove->click();
         QCOMPARE(table->rowCount(), 3);
+        QVERIFY(!remove->isEnabled());
         QCOMPARE(table->item(0, 0)->text(), QString("0"));
         QCOMPARE(table->item(1, 1)->text(), QString("1"));
         QCOMPARE(table->item(2, 0)->text(), QString("2"));
@@ -305,7 +310,7 @@ class UiTests final : public QObject {
         window.show();
         auto* area = window.findChild<QLabel*>("areaValue");
         auto* list = window.findChild<QListView*>("polygonList");
-        auto* model = qobject_cast<PolygonListModel*>(list->model());
+        auto* model = polygonModel(window);
         QVERIFY(!window.findChild<QPushButton*>("editButton")->isEnabled());
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
         QCOMPARE(model->rowCount(), 4);
@@ -344,7 +349,7 @@ class UiTests final : public QObject {
         MainWindow window;
         QVERIFY(window.importFile(POLYGONS_SAMPLE_FILE));
         auto* list = window.findChild<QListView*>("polygonList");
-        auto* model = qobject_cast<PolygonListModel*>(list->model());
+        auto* model = polygonModel(window);
         list->selectionModel()->select(model->index(0), QItemSelectionModel::ClearAndSelect);
         QTimer::singleShot(0, [&] {
             auto* dialog = window.findChild<PolygonDialog*>();
@@ -361,7 +366,7 @@ class UiTests final : public QObject {
     void cancelsCoordinateEditsThroughMainWindow() {
         MainWindow window;
         auto* list = window.findChild<QListView*>("polygonList");
-        auto* model = qobject_cast<PolygonListModel*>(list->model());
+        auto* model = polygonModel(window);
         model->addPolygon(Polygon({{0, 0}, {4, 0}, {0, 4}}, "Original"));
         QCOMPARE(model->rowCount(), 1);
         QCOMPARE(window.findChild<QLabel*>("areaValue")->text().toDouble(), 8.0);
@@ -381,7 +386,7 @@ class UiTests final : public QObject {
         MainWindow window;
         window.show();
         auto* list = window.findChild<QListView*>("polygonList");
-        auto* model = qobject_cast<PolygonListModel*>(list->model());
+        auto* model = polygonModel(window);
         const Polygon original({{0, 0}, {4, 0}, {4, 4}, {0, 4}}, "Original");
         model->addPolygon(original);
         list->selectionModel()->select(model->index(0), QItemSelectionModel::ClearAndSelect);
@@ -427,7 +432,7 @@ class UiTests final : public QObject {
         MainWindow window;
         window.show();
         auto* list = window.findChild<QListView*>("polygonList");
-        auto* model = qobject_cast<PolygonListModel*>(list->model());
+        auto* model = polygonModel(window);
         bool emptyTableOpened = false;
         chooseCreation(window, "coordinatesPolygonAction", [&] {
             auto* dialog = window.findChild<PolygonDialog*>();

@@ -73,7 +73,7 @@ class PolygonCanvas final : public QWidget {
     };
 
     [[nodiscard]] QRectF plotRect() const;
-    [[nodiscard]] double scale() const;
+    [[nodiscard]] double scale(const QRectF& plot) const;
     [[nodiscard]] Hit hitTest(const QPointF& position) const;
     void updateDrag(const QPointF& position);
     void addDraftPoint(const QPointF& position);

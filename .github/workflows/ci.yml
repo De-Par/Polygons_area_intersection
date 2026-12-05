@@ -3,37 +3,330 @@ name: Build and test
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CMAKE_GENERATOR: Ninja Multi-Config
+  CMAKE_BUILD_PARALLEL_LEVEL: '2'
+
 jobs:
-  desktop:
-    runs-on: ubuntu-latest
-    strategy:
+  core-linux:
+    name: Linux / core / ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy: &build-configs
       fail-fast: false
       matrix:
-        build_type: [Debug, Release]
-    steps:
+        config: [Debug, Release]
+    env: &linux-platform
+      CI_PLATFORM: linux-x64
+    steps: &core-steps
       - uses: actions/checkout@v7
-      - name: Install Qt and Ninja
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev ninja-build
-      - name: Configure
-        run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBUILD_TESTING=ON
-      - name: Build
-        run: cmake --build build/ci --parallel 2
-      - name: Test geometry and Qt interface
-        run: ctest --test-dir build/ci --output-on-failure
+      - uses: ./.github/actions/setup-build
+      - name: Build and install core
+        run: |
+          cmake -S core -B build/core -DBUILD_TESTING=ON -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build build/core --config ${{ matrix.config }}
+          cmake --install build/core --config ${{ matrix.config }} --prefix "$GITHUB_WORKSPACE/stage/core"
+          cmake --install build/core --config ${{ matrix.config }} --prefix "$GITHUB_WORKSPACE/stage" --component Tests
+      - name: Archive core package and tests
+        working-directory: stage
+        env:
+          ARCHIVE_DIRECTORY: ${{ github.workspace }}/artifacts/${{ env.CI_PLATFORM }}/core/${{ matrix.config }}
+        run: |
+          cmake -E make_directory "$ARCHIVE_DIRECTORY"
+          cmake -E tar cf "$ARCHIVE_DIRECTORY/core.tar" --format=gnutar core tests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-core-${{ matrix.config }}
+          path: artifacts/
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
 
-  core:
-    runs-on: ubuntu-latest
-    steps:
+  desktop-linux:
+    name: Linux / desktop / ${{ matrix.config }}
+    needs: core-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy: *build-configs
+    env: *linux-platform
+    steps: &desktop-steps
       - uses: actions/checkout@v7
-      - name: Configure standalone core with ASan and UBSan
-        run: cmake -S core -B build/ci-core -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPOLYGONS_ENABLE_SANITIZERS=ON
-      - name: Build
-        run: cmake --build build/ci-core --parallel 2
-      - name: Test
-        run: ctest --test-dir build/ci-core --output-on-failure
-      - name: Install core package
-        run: cmake --install build/ci-core --prefix "${{ runner.temp }}/polygons-core"
+      - uses: ./.github/actions/setup-build
+        with:
+          qt: 'true'
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-core-${{ matrix.config }}
+          path: incoming
+      - name: Extract core package
+        run: |
+          cmake -E make_directory stage
+          cmake -E chdir stage cmake -E tar xf "../incoming/$CI_PLATFORM/core/${{ matrix.config }}/core.tar"
+      - name: Build desktop against the installed core
+        run: |
+          cmake -S app -B build/desktop -DBUILD_TESTING=ON \
+            -DPolygonsCore_DIR="$GITHUB_WORKSPACE/stage/core/lib/cmake/PolygonsCore" \
+            -DPOLYGONS_DEPLOY_QT=ON
+          cmake --build build/desktop --config ${{ matrix.config }}
+          cmake --install build/desktop --config ${{ matrix.config }} --prefix "$GITHUB_WORKSPACE/stage/desktop"
+          cmake --install build/desktop --config ${{ matrix.config }} --prefix "$GITHUB_WORKSPACE/stage" --component Tests
+      - name: Archive desktop and tests
+        working-directory: stage
+        env:
+          ARCHIVE_DIRECTORY: ${{ github.workspace }}/artifacts/${{ env.CI_PLATFORM }}/desktop/${{ matrix.config }}
+        run: |
+          cmake -E make_directory "$ARCHIVE_DIRECTORY"
+          cmake -E tar cf "$ARCHIVE_DIRECTORY/desktop.tar" --format=gnutar desktop tests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-desktop-${{ matrix.config }}
+          path: artifacts/
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+
+  utests-linux:
+    name: Linux / utests / ${{ matrix.config }}
+    needs: desktop-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy: *build-configs
+    env: *linux-platform
+    steps: &utests-steps
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-build
+        with:
+          qt: 'true'
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-desktop-${{ matrix.config }}
+          path: incoming
+      - name: Extract test executables
+        run: |
+          cmake -E make_directory stage
+          cmake -E chdir stage cmake -E tar xf "../incoming/$CI_PLATFORM/desktop/${{ matrix.config }}/desktop.tar"
+          cmake -DTEST_DIRECTORY="$GITHUB_WORKSPACE/stage/tests" -P .github/ci/register-tests.cmake
+      - name: Run geometry and GUI tests from artifacts
+        env:
+          REPORT_DIRECTORY: ${{ github.workspace }}/artifacts/${{ env.CI_PLATFORM }}/tests/${{ matrix.config }}
+        run: |
+          cmake -E make_directory "$REPORT_DIRECTORY"
+          ctest --test-dir stage/tests --output-on-failure --no-tests=error \
+            --output-junit "$REPORT_DIRECTORY/junit.xml" --output-log "$REPORT_DIRECTORY/ctest.log"
+      - name: Smoke test deployed app
+        timeout-minutes: 1
+        env:
+          QT_QPA_PLATFORM: ${{ runner.os == 'macOS' && 'cocoa' || runner.os == 'Windows' && 'windows' || 'offscreen' }}
+        run: |
+          runtime_path="$PATH"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            app=stage/desktop/Polygons.app/Contents/MacOS/Polygons
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            app=stage/desktop/bin/Polygons.exe
+            runtime_path="${SYSTEMROOT:-${SystemRoot:-C:/Windows}}/System32"
+          else
+            app=stage/desktop/bin/Polygons
+          fi
+          cmake -E env --unset=QT_PLUGIN_PATH --unset=QML2_IMPORT_PATH \
+            --unset=LD_LIBRARY_PATH --unset=DYLD_LIBRARY_PATH --unset=DYLD_FRAMEWORK_PATH \
+            "PATH=$runtime_path" "$app" --version
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-tests-${{ matrix.config }}
+          path: artifacts/
+          overwrite: true
+          retention-days: 14
+
+  san-linux:
+    name: Linux / san
+    needs: utests-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *linux-platform
+    steps: &san-steps
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-build
+        with:
+          qt: 'true'
+      - name: Build instrumented core, desktop and tests
+        run: |
+          cmake -S . -B build/san -DBUILD_TESTING=ON \
+            -DPOLYGONS_BUILD_GUI=ON -DPOLYGONS_ENABLE_SANITIZERS=ON
+          cmake --build build/san --config RelWithDebInfo
+      - name: Run geometry and GUI tests with sanitizers
+        env:
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          QT_QPA_PLATFORM: offscreen
+          REPORT_DIRECTORY: ${{ github.workspace }}/artifacts/${{ env.CI_PLATFORM }}/sanitizers
+        run: |
+          cmake -E make_directory "$REPORT_DIRECTORY"
+          ctest --test-dir build/san -C RelWithDebInfo --output-on-failure --no-tests=error \
+            --output-junit "$REPORT_DIRECTORY/junit.xml" --output-log "$REPORT_DIRECTORY/ctest.log"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            app=build/san/RelWithDebInfo/Polygons.app/Contents/MacOS/Polygons
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            app=build/san/RelWithDebInfo/Polygons.exe
+          else
+            app=build/san/RelWithDebInfo/Polygons
+          fi
+          "$app" --version
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-sanitizers
+          path: artifacts/
+          overwrite: true
+          retention-days: 14
+
+  artifacts-linux:
+    name: Linux / artifacts
+    needs: san-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: *linux-platform
+    steps: &artifacts-steps
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-core-Release
+          path: incoming
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-desktop-Release
+          path: incoming
+      - name: Package verified app and SDK
+        env:
+          PACKAGE_NAME: Polygons-${{ env.CI_PLATFORM }}
+          PACKAGE_DIRECTORY: ${{ github.workspace }}/artifacts/${{ env.CI_PLATFORM }}/package
+        run: |
+          cmake -E make_directory stage "$PACKAGE_DIRECTORY"
+          cmake -E chdir stage cmake -E tar xf "../incoming/$CI_PLATFORM/core/Release/core.tar"
+          cmake -E chdir stage cmake -E tar xf "../incoming/$CI_PLATFORM/desktop/Release/desktop.tar"
+          cmake -E copy_directory stage/core stage/desktop/core
+          cmake -E copy sample.json LICENSE stage/desktop/
+          cmake -E rename stage/desktop "stage/$PACKAGE_NAME"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            archive="$PACKAGE_NAME.zip"
+            cmake -E chdir stage cmake -E tar cf "$PACKAGE_DIRECTORY/$archive" --format=zip "$PACKAGE_NAME"
+          else
+            archive="$PACKAGE_NAME.tar.gz"
+            cmake -E chdir stage cmake -E tar czf "$PACKAGE_DIRECTORY/$archive" --format=gnutar "$PACKAGE_NAME"
+          fi
+          cmake -E chdir "$PACKAGE_DIRECTORY" cmake -E sha256sum "$archive" > "$PACKAGE_DIRECTORY/SHA256SUMS"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-${{ env.CI_PLATFORM }}-package
+          path: artifacts/
+          overwrite: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Group platform artifacts
+        uses: actions/upload-artifact/merge@v7
+        with:
+          name: Polygons-${{ env.CI_PLATFORM }}-attempt-${{ github.run_attempt }}
+          pattern: ci-${{ env.CI_PLATFORM }}-*
+          separate-directories: false
+          delete-merged: true
+          retention-days: 30
+
+  core-macos:
+    name: macOS / core / ${{ matrix.config }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy: *build-configs
+    env: &macos-platform
+      CI_PLATFORM: macos-arm64
+    steps: *core-steps
+
+  desktop-macos:
+    name: macOS / desktop / ${{ matrix.config }}
+    needs: core-macos
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy: *build-configs
+    env: *macos-platform
+    steps: *desktop-steps
+
+  utests-macos:
+    name: macOS / utests / ${{ matrix.config }}
+    needs: desktop-macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy: *build-configs
+    env: *macos-platform
+    steps: *utests-steps
+
+  san-macos:
+    name: macOS / san
+    needs: utests-macos
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: *macos-platform
+    steps: *san-steps
+
+  artifacts-macos:
+    name: macOS / artifacts
+    needs: san-macos
+    runs-on: macos-15
+    timeout-minutes: 10
+    env: *macos-platform
+    steps: *artifacts-steps
+
+  core-windows:
+    name: Windows / core / ${{ matrix.config }}
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy: *build-configs
+    env: &windows-platform
+      CI_PLATFORM: windows-x64
+    steps: *core-steps
+
+  desktop-windows:
+    name: Windows / desktop / ${{ matrix.config }}
+    needs: core-windows
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy: *build-configs
+    env: *windows-platform
+    steps: *desktop-steps
+
+  utests-windows:
+    name: Windows / utests / ${{ matrix.config }}
+    needs: desktop-windows
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy: *build-configs
+    env: *windows-platform
+    steps: *utests-steps
+
+  san-windows:
+    name: Windows / san
+    needs: utests-windows
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: *windows-platform
+    steps: *san-steps
+
+  artifacts-windows:
+    name: Windows / artifacts
+    needs: san-windows
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env: *windows-platform
+    steps: *artifacts-steps
